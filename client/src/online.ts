@@ -109,10 +109,18 @@ export class OnlineMatchClient {
     }
     this.manualClose = false;
     const socketUrl = this.buildSocketUrl();
-    this.socket = new WebSocket(socketUrl);
+    const socket = new WebSocket(socketUrl);
+    this.socket = socket;
     this.setStatus('connecting');
+    // A socket this client has let go of (see disconnect(), or one replaced
+    // while it was still closing) can fire events later; they are ignored, so
+    // a dropped client never reconnects, re-queues or reports anything.
+    const isCurrent = () => this.socket === socket;
 
-    this.socket.addEventListener('open', () => {
+    socket.addEventListener('open', () => {
+      if (!isCurrent()) {
+        return;
+      }
       this.clearReconnectTimer();
       this.resetReconnectBackoff();
       this.flushQueue();
@@ -126,7 +134,10 @@ export class OnlineMatchClient {
       }
     });
 
-    this.socket.addEventListener('message', (event) => {
+    socket.addEventListener('message', (event) => {
+      if (!isCurrent()) {
+        return;
+      }
       try {
         const payload = JSON.parse(event.data) as ServerToClientMessage;
         this.handleMessage(payload);
@@ -135,15 +146,14 @@ export class OnlineMatchClient {
       }
     });
 
-    this.socket.addEventListener('close', () => {
+    socket.addEventListener('close', () => {
+      if (!isCurrent()) {
+        return;
+      }
       this.socket = null;
       this.matchId = null;
       this.clearQueuedMessages();
       this.clearReconnectTimer();
-      if (this.manualClose) {
-        this.setStatus('idle');
-        return;
-      }
       if (this.shouldAutoQueue && this.desiredQueueMapId) {
         this.pendingReconnectQueue = true;
       }
@@ -153,7 +163,10 @@ export class OnlineMatchClient {
       this.scheduleReconnect();
     });
 
-    this.socket.addEventListener('error', () => {
+    socket.addEventListener('error', () => {
+      if (!isCurrent()) {
+        return;
+      }
       this.clearQueuedMessages();
       if (this.status !== 'error') {
         this.setStatus('error', 'Connection error');
@@ -317,21 +330,31 @@ export class OnlineMatchClient {
     this.send({ type: 'turn-complete', matchId: this.matchId, team, turn, stateHash, stateJson });
   }
 
+  /**
+   * Stops for good: closes the socket if there is one, cancels a pending
+   * reconnect (the socket is gone while the client waits to reconnect, which
+   * used to leave the timer running) and drops any wish to re-queue. The
+   * closed socket's late events are ignored, so the owner gets no more calls.
+   */
   disconnect(): void {
-    if (!this.socket) return;
     this.manualClose = true;
     this.shouldAutoQueue = false;
     this.desiredQueueMapId = null;
     this.pendingReconnectQueue = false;
     this.clearReconnectTimer();
     this.resetReconnectBackoff();
-    try {
-      this.socket.close();
-    } catch (error) {
-      console.error('Failed to close WebSocket', error);
-    }
-    this.socket = null;
-    this.matchId = null;
     this.clearQueuedMessages();
+    this.matchId = null;
+    // Quietly: the owner is the one letting go and keeps its own status.
+    this.status = 'idle';
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) {
+      try {
+        socket.close();
+      } catch (error) {
+        console.error('Failed to close WebSocket', error);
+      }
+    }
   }
 }
