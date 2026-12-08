@@ -420,8 +420,8 @@ function appendOps(parent: Element, ops: TokenOp[], teamColor: string): void {
 }
 
 /**
- * The same token as an SVG icon, for the squad lists. Aimed faces point the
- * way the piece faces on the board: right for team one, left for team two.
+ * The same token as an SVG icon, for the squad lists. Every face reads left to
+ * right here, aimed ones included, whichever side the piece plays on.
  */
 export function createTokenSvg(unitId: string, team: TeamId): SVGSVGElement {
   const teamColor = TEAM_COLORS[team];
@@ -432,13 +432,6 @@ export function createTokenSvg(unitId: string, team: TeamId): SVGSVGElement {
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', 'unit-token');
   appendOps(svg, RIM, teamColor);
-  let faceParent: Element = svg;
-  if (art.aimed && team === 1) {
-    const turned = document.createElementNS(SVG_NS, 'g');
-    turned.setAttribute('transform', 'rotate(180)');
-    svg.append(turned);
-    faceParent = turned;
-  }
-  appendOps(faceParent, art.face, teamColor);
+  appendOps(svg, art.face, teamColor);
   return svg;
 }
