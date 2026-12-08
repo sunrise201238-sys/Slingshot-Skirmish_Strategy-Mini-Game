@@ -46,6 +46,12 @@ export const TEAM_COLORS: Record<TeamId, string> = {
   1: '#e8662a',
 };
 
+/** Each team's colour mixed half and half with chalk: light enough to read on the felt. */
+export const TEAM_CHALK: Record<TeamId, string> = {
+  0: '#91a5dc',
+  1: '#eeab85',
+};
+
 /** Token art is drawn ten units to the token's radius; scale by radius / TOKEN_RADIUS. */
 export const TOKEN_RADIUS = 10;
 

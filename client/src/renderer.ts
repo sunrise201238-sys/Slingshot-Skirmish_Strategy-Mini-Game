@@ -2,6 +2,7 @@ import { GAME_CONSTANTS, HP_BAR_HEIGHT } from './config';
 import { normalize, scale } from './math';
 import {
   TABLETOP,
+  TEAM_CHALK,
   TEAM_COLORS,
   TOKEN_RADIUS,
   paintBurnBadge,
@@ -805,11 +806,14 @@ export class Renderer {
       ctx.arc(zone.x, zone.y, zone.radius * 0.63, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.globalAlpha = 0.6 * strength;
-      ctx.strokeStyle = TABLETOP.chalk;
-      ctx.lineWidth = 2;
+      // The ring is chalked in the owner's colour and stays clear at every
+      // strength: a zone only hurts the owner's enemies, so whose it is must
+      // read on its last turn too, when the wash has nearly faded.
+      ctx.globalAlpha = 0.55 + 0.4 * strength;
+      ctx.strokeStyle = TEAM_CHALK[zone.ownerTeam] ?? TEAM_CHALK[0];
+      ctx.lineWidth = 2.5;
       ctx.lineCap = 'round';
-      ctx.setLineDash([2, 8]);
+      ctx.setLineDash([3, 7]);
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
       ctx.stroke();

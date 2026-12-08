@@ -34,6 +34,10 @@
 }
 
 :root {
+  /* What the status bar, notch or Dynamic Island takes off the top: the
+     safe-area inset, or, in an iOS home-screen app that reports none, the
+     status bar height main.ts sets (see the portrait rule below). */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--ios-status-bar-landscape, 0px));
   color-scheme: dark;
   /* Kept in step with TABLETOP and TEAM_COLORS in src/tabletop.ts. */
   --walnut: #2a1d15;
@@ -61,6 +65,12 @@
   font-family: var(--font-ui);
   background: var(--walnut);
   color: var(--cream);
+}
+
+@media (orientation: portrait) {
+  :root {
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--ios-status-bar-portrait, 0px));
+  }
 }
 
 html {
@@ -109,11 +119,13 @@ body.board-fullscreen-active #app {
   width: min(1180px, 100vw);
   min-height: 100vh;
   padding: 1.5rem 1.5rem 2rem;
+  padding-top: calc(1.5rem + var(--safe-top));
   box-sizing: border-box;
 }
 
 header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
@@ -122,6 +134,7 @@ header {
 
 header h1 {
   margin: 0;
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: clamp(1.8rem, 3vw, 2.6rem);
   font-weight: 800;
@@ -147,6 +160,7 @@ header h1 {
   font: inherit;
   font-weight: 600;
   letter-spacing: 0.02em;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
@@ -229,6 +243,7 @@ header h1 {
   color: var(--ink);
   font: inherit;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow: 0 4px 0 var(--brass-deep);
   transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.2s ease;
@@ -357,7 +372,7 @@ main > * {
   aspect-ratio: auto;
   border-radius: 0;
   padding:
-    calc(env(safe-area-inset-top, 0px) + 0.6rem)
+    calc(var(--safe-top) + 0.6rem)
     calc(env(safe-area-inset-right, 0px) + 0.45rem)
     calc(env(safe-area-inset-bottom, 0px) + 1.35rem)
     calc(env(safe-area-inset-left, 0px) + 0.45rem);
@@ -390,7 +405,7 @@ main > * {
   border-radius: 0;
   z-index: 1000;
   padding:
-    calc(env(safe-area-inset-top, 0px) + 0.6rem)
+    calc(var(--safe-top) + 0.6rem)
     calc(env(safe-area-inset-right, 0px) + 0.45rem)
     calc(env(safe-area-inset-bottom, 0px) + 1.35rem)
     calc(env(safe-area-inset-left, 0px) + 0.45rem);
@@ -713,7 +728,7 @@ body.board-fullscreen-active .joystick-popup {
 
 body.board-fullscreen-active .board-controls {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 0.6rem);
+  top: calc(var(--safe-top) + 0.6rem);
   right: calc(env(safe-area-inset-right, 0px) + 0.6rem);
   z-index: 1002;
   flex-direction: column;
@@ -735,6 +750,7 @@ body.board-fullscreen-active #fullscreen-toggle {
   padding: 0.35rem 0.75rem;
   border-radius: 999px;
   background: rgba(22, 15, 10, 0.78);
+  color: var(--birch);
   border: 2px solid var(--pill-edge);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(14px);
@@ -976,9 +992,11 @@ footer {
   margin: 0;
 }
 
-@media (max-width: 900px) {
+/* The header's row needs about 935px since the restyle; stack it below that. */
+@media (max-width: 960px) {
   #app {
     padding: 1.25rem;
+    padding-top: calc(1.25rem + var(--safe-top));
   }
 
   header {

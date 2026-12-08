@@ -132,6 +132,34 @@ const prefersPseudoFullscreen = (() => {
   return isiPadLike || isLargeTouchDisplay;
 })();
 
+// An iOS home-screen app draws under the status bar (black-translucent), and
+// WebKit reports no safe-area inset there unless the page uses
+// viewport-fit=cover. Tell the CSS how tall the status bar is, for --safe-top:
+// on an iPhone about 50px, down to the Dynamic Island's lower edge, on the
+// tall ones with a notch or island and 20px on the others, in portrait only
+// (landscape hides it); on an iPad 24px either way.
+if ((navigator as Navigator & { standalone?: boolean }).standalone === true) {
+  const userAgent = navigator.userAgent ?? '';
+  const isiPad = /iPad/i.test(userAgent) || (userAgent.includes('Macintosh') && (navigator.maxTouchPoints ?? 0) > 1);
+  const tallPhone = Math.max(window.screen?.width ?? 0, window.screen?.height ?? 0) >= 780;
+  const root = document.documentElement.style;
+  root.setProperty('--ios-status-bar-portrait', isiPad ? '24px' : tallPhone ? '50px' : '20px');
+  root.setProperty('--ios-status-bar-landscape', isiPad ? '24px' : '0px');
+}
+
+// Reads --safe-top in px, through an invisible element that is that tall.
+let safeTopProbe: HTMLDivElement | null = null;
+const readSafeTop = (): number => {
+  if (!safeTopProbe) {
+    safeTopProbe = document.createElement('div');
+    safeTopProbe.setAttribute('aria-hidden', 'true');
+    safeTopProbe.style.cssText =
+      'position:fixed;top:0;left:0;width:0;height:var(--safe-top);visibility:hidden;pointer-events:none;';
+    document.body.appendChild(safeTopProbe);
+  }
+  return safeTopProbe.getBoundingClientRect().height;
+};
+
 const setBoardRotated = (rotated: boolean) => {
   if (boardRotated === rotated) {
     return;
@@ -197,20 +225,26 @@ const updateFullscreenSizing = () => {
   if (shouldRotate) {
     // The board is rotated 90deg: its on-screen footprint is (height x width).
     // Controls overlay the bottom, so reserve the band they occupy and nudge the
-    // board upward by half that band to keep it clear. Measuring the controls'
+    // board upward to keep it clear. Measuring the controls'
     // top edge folds in the safe-area inset baked into their CSS bottom offset.
     const controlsRect = fireControls?.getBoundingClientRect();
     const controlsBand =
       controlsRect && controlsRect.height > 0 ? viewportHeight - controlsRect.top + 10 : 0;
     const bottomReserve = Math.min(viewportHeight * 0.5, Math.max(0, controlsBand));
+    // The board is taken out of the stage's flow, so its safe-area padding
+    // does not apply: keep the band under the status bar, notch or Dynamic
+    // Island clear too, or the status line chalked along the board's top edge
+    // ends up behind it.
+    const topReserve = Math.min(viewportHeight * 0.2, readSafeTop());
     const availWidth = Math.max(1, viewportWidth - 8);
-    const availHeight = Math.max(1, viewportHeight - bottomReserve);
+    const availHeight = Math.max(1, viewportHeight - bottomReserve - topReserve);
     // unrotatedHeight (footprint width) is bounded by both axes once rotated.
     const unrotatedHeight = Math.min(availWidth, availHeight / aspect);
     const unrotatedWidth = unrotatedHeight * aspect;
     boardStage.style.setProperty('--board-fullscreen-width', `${unrotatedWidth}px`);
     boardStage.style.setProperty('--board-fullscreen-height', `${unrotatedHeight}px`);
-    boardStage.style.setProperty('--board-rotated-shift', `${bottomReserve / 2}px`);
+    // Centred between the two bands.
+    boardStage.style.setProperty('--board-rotated-shift', `${(bottomReserve - topReserve) / 2}px`);
     renderer.setWidthOverride(unrotatedWidth);
     return;
   }
