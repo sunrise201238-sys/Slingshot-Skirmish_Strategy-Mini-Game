@@ -56,6 +56,25 @@ interface QueuedNetworkAction {
   team: TeamId;
 }
 
+/** A unit hitting an interior wall in a simulated move: its speed into the wall face and along it. */
+interface WallImpact {
+  unitId: string;
+  intoFace: number;
+  alongFace: number;
+}
+
+/** Distances to one spot by the shortest way around the interior walls, cell by cell. */
+interface PathField {
+  distances: Float64Array;
+  columns: number;
+  rows: number;
+}
+
+// Grid cell, in map units, of the bot's paths around walls.
+const PATH_CELL = 16;
+// The bot aims blends toward at most this many lakes per enemy, the nearest.
+const BOT_LAKES_PER_ENEMY = 6;
+
 export class GameEngine {
   private state: GameState;
   private listeners: EngineListeners;
@@ -72,6 +91,8 @@ export class GameEngine {
   // state stops instead of writing its frames and result into the new one.
   private animationGeneration = 0;
   private queuedNetworkActions: QueuedNetworkAction[] = [];
+  // The grid cells interior walls cover, for the bot's paths, kept per map.
+  private pathBlockedCells: { map: MapDefinition; cells: Uint8Array } | null = null;
 
   constructor(
     listeners: EngineListeners,
@@ -412,7 +433,7 @@ export class GameEngine {
     return outcome;
   }
 
-  private simulateAction(action: DragAction): SimulationResult {
+  private simulateAction(action: DragAction, wallImpacts?: WallImpact[]): SimulationResult {
     const clones: UnitClone[] = this.state.units.map((unit) => ({
       ...structuredClone(unit),
       velocity: { x: 0, y: 0 },
@@ -689,6 +710,15 @@ export class GameEngine {
             const topPen = Math.abs(clone.position.y - wall.y);
             const bottomPen = Math.abs(clone.position.y - (wall.y + wall.height));
             const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+            // One impact per face hit. The notch where two walls meet is two
+            // faces, whether the piece hits both in one step or one after the
+            // other, so either way it counts the same.
+            const sideFace = minPen === leftPen || minPen === rightPen;
+            wallImpacts?.push({
+              unitId: clone.id,
+              intoFace: Math.abs(sideFace ? currentVel.x : currentVel.y),
+              alongFace: Math.abs(sideFace ? currentVel.y : currentVel.x),
+            });
             if (minPen === leftPen) {
               clone.position.x = wall.x - clone.def.radius;
               currentVel.x = -currentVel.x * GAME_CONSTANTS.wallBounce;
@@ -986,6 +1016,12 @@ export class GameEngine {
     }
 
     const baseline = this.snapshotUnits();
+    // Without interior walls the straight line is the way, so paths are only
+    // worked out on maps that have walls.
+    const pathFields =
+      this.map.walls.length > 0
+        ? new Map(enemies.map((enemy) => [enemy.id, this.buildPathField(enemy.position)]))
+        : null;
     const candidates = this.generateBotCandidates(unit, enemies);
     let bestAction: DragAction = fallback;
     let bestScore = -Infinity;
@@ -994,7 +1030,7 @@ export class GameEngine {
       const power = length(vector);
       if (power < 1) continue;
       const action: DragAction = { unitId: unit.id, vector, power };
-      const score = this.evaluateBotCandidate(unit, action, baseline);
+      const score = this.evaluateBotCandidate(unit, action, baseline, pathFields);
       if (score > bestScore) {
         bestScore = score;
         bestAction = action;
@@ -1040,8 +1076,20 @@ export class GameEngine {
       }
 
       if (this.map.lakes.length) {
-        for (const lake of this.map.lakes) {
-          const center = { x: lake.x + lake.width / 2, y: lake.y + lake.height / 2 };
+        // The Rift's river is a hundred strips, and a blend toward each one
+        // made a decision there take most of a second on a desktop.
+        const lakeCenter = (lake: MapDefinition['lakes'][number]) => ({
+          x: lake.x + lake.width / 2,
+          y: lake.y + lake.height / 2,
+        });
+        const lakes =
+          this.map.lakes.length <= BOT_LAKES_PER_ENEMY
+            ? this.map.lakes
+            : [...this.map.lakes]
+                .sort((a, b) => distance(lakeCenter(a), enemy.position) - distance(lakeCenter(b), enemy.position))
+                .slice(0, BOT_LAKES_PER_ENEMY);
+        for (const lake of lakes) {
+          const center = lakeCenter(lake);
           const towardHazard = normalize(subtract(center, enemy.position));
           if (length(towardHazard) === 0) continue;
           const blended = normalize(add(baseDir, towardHazard));
@@ -1064,18 +1112,32 @@ export class GameEngine {
     return candidates;
   }
 
-  private evaluateBotCandidate(unit: UnitState, action: DragAction, baseline: Map<string, UnitSnapshot>): number {
+  private evaluateBotCandidate(
+    unit: UnitState,
+    action: DragAction,
+    baseline: Map<string, UnitSnapshot>,
+    pathFields: Map<string, PathField> | null,
+  ): number {
     const savedProjectile = this.projectileCounter;
     const savedZone = this.zoneCounter;
-    const result = this.simulateAction(action);
+    const wallImpacts: WallImpact[] = [];
+    const result = this.simulateAction(action, wallImpacts);
     this.projectileCounter = savedProjectile;
     this.zoneCounter = savedZone;
-    return this.scoreSimulation(unit, baseline, result);
+    return this.scoreSimulation(unit, baseline, result, wallImpacts, pathFields);
   }
 
-  private scoreSimulation(unit: UnitState, baseline: Map<string, UnitSnapshot>, result: SimulationResult): number {
+  private scoreSimulation(
+    unit: UnitState,
+    baseline: Map<string, UnitSnapshot>,
+    result: SimulationResult,
+    wallImpacts: WallImpact[],
+    pathFields: Map<string, PathField> | null,
+  ): number {
     const actingTeam = unit.team;
     let score = 0;
+    // Whether the move hurts an enemy: a hit, a burn, or a fire zone on one.
+    let productive = false;
     const finalLookup = new Map(result.finalUnits.map((entry) => [entry.id, entry]));
     const actorBefore = baseline.get(unit.id);
     const map = this.map;
@@ -1087,9 +1149,11 @@ export class GameEngine {
       if (before.team !== actingTeam) {
         if (delta > 0) {
           score += delta * 2.4;
+          productive = true;
         }
         if (before.alive && !after.alive) {
           score += 500;
+          productive = true;
         }
       } else {
         if (delta > 0) {
@@ -1107,6 +1171,7 @@ export class GameEngine {
       const projected = status.damagePerTurn * status.remainingTurns;
       if (before.team !== actingTeam) {
         score += projected * 1.2;
+        productive = true;
       } else {
         score -= projected * 1.2;
       }
@@ -1122,6 +1187,7 @@ export class GameEngine {
       }
       if (coverage > 0) {
         score += coverage * zone.dotDamage * zone.dotDuration * 1.1;
+        productive = true;
       }
     }
 
@@ -1133,17 +1199,35 @@ export class GameEngine {
       let afterSum = 0;
       let tracked = 0;
 
-      for (const [id, before] of baseline.entries()) {
-        if (before.team === actingTeam) continue;
-        const enemyAfter = finalLookup.get(id);
-        if (!enemyAfter) continue;
-        tracked += 1;
-        const beforeDist = distance(actorBefore.position, before.position);
-        const afterDist = distance(actorFinal.position, enemyAfter.position);
-        beforeNearest = Math.min(beforeNearest, beforeDist);
-        afterNearest = Math.min(afterNearest, afterDist);
-        beforeSum += beforeDist;
-        afterSum += afterDist;
+      if (pathFields) {
+        // Getting closer is measured along the way around the walls, to each
+        // living enemy where it stood when the bot chose. In a straight line,
+        // the near side of a wall the enemies stand behind counts as closer, so
+        // the bot would slam into that wall turn after turn instead of going
+        // around it.
+        for (const field of pathFields.values()) {
+          const beforeDist = this.pathDistance(field, actorBefore.position);
+          const afterDist = this.pathDistance(field, actorFinal.position);
+          if (!Number.isFinite(beforeDist) || !Number.isFinite(afterDist)) continue;
+          tracked += 1;
+          beforeNearest = Math.min(beforeNearest, beforeDist);
+          afterNearest = Math.min(afterNearest, afterDist);
+          beforeSum += beforeDist;
+          afterSum += afterDist;
+        }
+      } else {
+        for (const [id, before] of baseline.entries()) {
+          if (before.team === actingTeam) continue;
+          const enemyAfter = finalLookup.get(id);
+          if (!enemyAfter) continue;
+          tracked += 1;
+          const beforeDist = distance(actorBefore.position, before.position);
+          const afterDist = distance(actorFinal.position, enemyAfter.position);
+          beforeNearest = Math.min(beforeNearest, beforeDist);
+          afterNearest = Math.min(afterNearest, afterDist);
+          beforeSum += beforeDist;
+          afterSum += afterDist;
+        }
       }
 
       if (tracked > 0) {
@@ -1208,6 +1292,18 @@ export class GameEngine {
       }
     }
 
+    // A move that only slams the piece into a wall is a wasted turn: count
+    // the speed of each head-on hit against it. Glancing off one is fine.
+    if (!productive) {
+      let slam = 0;
+      for (const impact of wallImpacts) {
+        if (impact.unitId === unit.id && impact.intoFace >= impact.alongFace) {
+          slam += impact.intoFace;
+        }
+      }
+      score -= slam * 0.35;
+    }
+
     for (const after of result.finalUnits) {
       if (after.team !== actingTeam || after.id === unit.id) continue;
       const before = baseline.get(after.id);
@@ -1221,6 +1317,193 @@ export class GameEngine {
     }
 
     return score;
+  }
+
+  /** The grid cells any interior wall overlaps, for the current map. */
+  private getPathBlockedCells(columns: number, rows: number): Uint8Array {
+    if (this.pathBlockedCells?.map === this.map) {
+      return this.pathBlockedCells.cells;
+    }
+    const cells = new Uint8Array(columns * rows);
+    for (const wall of this.map.walls) {
+      // A right or bottom edge on a cell boundary doesn't reach into the next cell.
+      const firstColumn = Math.max(0, Math.floor(wall.x / PATH_CELL));
+      const lastColumn = Math.min(columns - 1, Math.ceil((wall.x + wall.width) / PATH_CELL) - 1);
+      const firstRow = Math.max(0, Math.floor(wall.y / PATH_CELL));
+      const lastRow = Math.min(rows - 1, Math.ceil((wall.y + wall.height) / PATH_CELL) - 1);
+      for (let row = firstRow; row <= lastRow; row += 1) {
+        for (let column = firstColumn; column <= lastColumn; column += 1) {
+          cells[row * columns + column] = 1;
+        }
+      }
+    }
+    this.pathBlockedCells = { map: this.map, cells };
+    return cells;
+  }
+
+  /**
+   * Shortest distances to the target around the interior walls (Dijkstra over
+   * the grid, in eight directions, never cutting a wall's corner). Lakes don't
+   * block: going near one is a risk the score weighs, not a wall.
+   */
+  private buildPathField(target: Vector): PathField {
+    const columns = Math.ceil(this.map.width / PATH_CELL);
+    const rows = Math.ceil(this.map.height / PATH_CELL);
+    const blocked = this.getPathBlockedCells(columns, rows);
+    const distances = new Float64Array(columns * rows).fill(Infinity);
+    // Binary min-heap of [distance, cell] pairs, flattened.
+    const heap: number[] = [];
+    const swap = (i: number, j: number) => {
+      [heap[2 * i], heap[2 * j]] = [heap[2 * j], heap[2 * i]];
+      [heap[2 * i + 1], heap[2 * j + 1]] = [heap[2 * j + 1], heap[2 * i + 1]];
+    };
+    const push = (dist: number, cell: number) => {
+      heap.push(dist, cell);
+      let i = heap.length / 2 - 1;
+      while (i > 0) {
+        const parent = (i - 1) >> 1;
+        if (heap[2 * parent] <= heap[2 * i]) break;
+        swap(i, parent);
+        i = parent;
+      }
+    };
+    const pop = (): [number, number] => {
+      const top: [number, number] = [heap[0], heap[1]];
+      const lastCell = heap.pop() as number;
+      const lastDist = heap.pop() as number;
+      if (heap.length > 0) {
+        heap[0] = lastDist;
+        heap[1] = lastCell;
+        const count = heap.length / 2;
+        let i = 0;
+        for (;;) {
+          const left = 2 * i + 1;
+          const right = left + 1;
+          let smallest = i;
+          if (left < count && heap[2 * left] < heap[2 * smallest]) smallest = left;
+          if (right < count && heap[2 * right] < heap[2 * smallest]) smallest = right;
+          if (smallest === i) break;
+          swap(i, smallest);
+          i = smallest;
+        }
+      }
+      return top;
+    };
+    const cellCenter = (cell: number): Vector => {
+      const column = cell % columns;
+      return { x: (column + 0.5) * PATH_CELL, y: ((cell - column) / columns + 0.5) * PATH_CELL };
+    };
+    const seed = (cell: number) => {
+      const dist = distance(cellCenter(cell), target);
+      if (dist < distances[cell]) {
+        distances[cell] = dist;
+        push(dist, cell);
+      }
+    };
+    const targetColumn = Math.min(columns - 1, Math.max(0, Math.floor(target.x / PATH_CELL)));
+    const targetRow = Math.min(rows - 1, Math.max(0, Math.floor(target.y / PATH_CELL)));
+    const targetCell = targetRow * columns + targetColumn;
+    if (!blocked[targetCell]) {
+      seed(targetCell);
+    } else {
+      // A piece pressed against a wall can sit in a cell the wall overlaps.
+      // Start from the open cells nearby that it can see: an open cell on the
+      // far side of a thin wall would make everything past it look closer.
+      const nearby: number[] = [];
+      for (let dr = -2; dr <= 2; dr += 1) {
+        for (let dc = -2; dc <= 2; dc += 1) {
+          const column = targetColumn + dc;
+          const row = targetRow + dr;
+          if (column < 0 || row < 0 || column >= columns || row >= rows) continue;
+          const cell = row * columns + column;
+          if (!blocked[cell]) nearby.push(cell);
+        }
+      }
+      const visible = nearby.filter((cell) => this.isClearOfWalls(target, cellCenter(cell)));
+      for (const cell of visible.length > 0 ? visible : nearby) {
+        seed(cell);
+      }
+    }
+    const diagonal = Math.SQRT2 * PATH_CELL;
+    while (heap.length > 0) {
+      const [dist, cell] = pop();
+      if (dist > distances[cell]) continue;
+      const column = cell % columns;
+      const row = (cell - column) / columns;
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          if (dr === 0 && dc === 0) continue;
+          const nextColumn = column + dc;
+          const nextRow = row + dr;
+          if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue;
+          const next = nextRow * columns + nextColumn;
+          if (blocked[next]) continue;
+          if (dr !== 0 && dc !== 0 && (blocked[row * columns + nextColumn] || blocked[nextRow * columns + column])) {
+            continue;
+          }
+          const nextDist = dist + (dr !== 0 && dc !== 0 ? diagonal : PATH_CELL);
+          if (nextDist < distances[next]) {
+            distances[next] = nextDist;
+            push(nextDist, next);
+          }
+        }
+      }
+    }
+    return { distances, columns, rows };
+  }
+
+  /** Distance from a point to the field's target, through the nearest open cell around the point. */
+  private pathDistance(field: PathField, point: Vector): number {
+    const { distances, columns, rows } = field;
+    const column = Math.min(columns - 1, Math.max(0, Math.floor(point.x / PATH_CELL)));
+    const row = Math.min(rows - 1, Math.max(0, Math.floor(point.y / PATH_CELL)));
+    let best = Infinity;
+    for (let dr = -1; dr <= 1; dr += 1) {
+      for (let dc = -1; dc <= 1; dc += 1) {
+        const nextColumn = column + dc;
+        const nextRow = row + dr;
+        if (nextColumn < 0 || nextRow < 0 || nextColumn >= columns || nextRow >= rows) continue;
+        const toTarget = distances[nextRow * columns + nextColumn];
+        if (!Number.isFinite(toTarget)) continue;
+        const toCell = Math.hypot((nextColumn + 0.5) * PATH_CELL - point.x, (nextRow + 0.5) * PATH_CELL - point.y);
+        best = Math.min(best, toTarget + toCell);
+      }
+    }
+    return best;
+  }
+
+  /** Whether the straight line from a to b crosses no interior wall. */
+  private isClearOfWalls(a: Vector, b: Vector): boolean {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const minX = Math.min(a.x, b.x);
+    const maxX = Math.max(a.x, b.x);
+    const minY = Math.min(a.y, b.y);
+    const maxY = Math.max(a.y, b.y);
+    for (const wall of this.map.walls) {
+      const right = wall.x + wall.width;
+      const bottom = wall.y + wall.height;
+      if (wall.x > maxX || right < minX || wall.y > maxY || bottom < minY) continue;
+      // Clip the line to the wall's rectangle one axis at a time: the line
+      // misses the wall if nothing of it is left. Along an axis it doesn't
+      // move on, the check above has already found it inside.
+      let enter = 0;
+      let exit = 1;
+      if (dx !== 0) {
+        const t1 = (wall.x - a.x) / dx;
+        const t2 = (right - a.x) / dx;
+        enter = Math.max(enter, Math.min(t1, t2));
+        exit = Math.min(exit, Math.max(t1, t2));
+      }
+      if (dy !== 0) {
+        const t1 = (wall.y - a.y) / dy;
+        const t2 = (bottom - a.y) / dy;
+        enter = Math.max(enter, Math.min(t1, t2));
+        exit = Math.min(exit, Math.max(t1, t2));
+      }
+      if (enter <= exit) return false;
+    }
+    return true;
   }
 
   private snapshotUnits(): Map<string, UnitSnapshot> {
