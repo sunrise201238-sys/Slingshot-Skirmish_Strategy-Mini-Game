@@ -62,6 +62,10 @@ const JOYSTICK_WAKE_POWER = 0.1;
 type FireControlMode = 'drag' | 'joystick';
 
 let currentMap = getMapById(DEFAULT_MAP_ID);
+// The map this player picked. An online match may be played on the opponent's
+// pick instead; once the player leaves that match, the board, the selector and
+// their next queue go back to their own pick.
+let preferredMapId = currentMap.id;
 let currentMode: GameMode = 'bot';
 let onlineClient: OnlineMatchClient | null = null;
 let onlineStatus: OnlineStatus = 'idle';
@@ -1196,6 +1200,20 @@ const ensureOnlineClient = (): OnlineMatchClient => {
   return onlineClient;
 };
 
+// Put the board and the selector back on the player's own pick. Returns true if
+// the map changed; the caller then starts a game on it.
+const restorePreferredMap = (): boolean => {
+  if (currentMap.id === preferredMapId) {
+    return false;
+  }
+  currentMap = getMapById(preferredMapId);
+  renderer.setMap(currentMap);
+  mapSelect.value = currentMap.id;
+  applyStageAspect(currentMap);
+  updateZoomUi();
+  return true;
+};
+
 restartButton.addEventListener('click', () => {
   isDragging = false;
   dragOrigin = null;
@@ -1225,6 +1243,11 @@ restartButton.addEventListener('click', () => {
       onlineAwaitingSyncApply = false;
       pendingOnlineStateSync = null;
       refreshOnlineReadyState();
+      // Queue with this player's own pick, not the map of the match just
+      // played, which may have been the opponent's.
+      if (restorePreferredMap()) {
+        engine.startNewGame(currentMap, currentMode);
+      }
       client.queueForMatch(currentMap.id);
     }
     return;
@@ -1234,6 +1257,7 @@ restartButton.addEventListener('click', () => {
 
 mapSelect.addEventListener('change', () => {
   currentMap = getMapById(mapSelect.value);
+  preferredMapId = currentMap.id;
   renderer.setMap(currentMap);
   applyStageAspect(currentMap);
   isDragging = false;
@@ -1264,7 +1288,8 @@ mapSelect.addEventListener('change', () => {
     onlineAwaitingSyncApply = false;
     pendingOnlineStateSync = null;
     refreshOnlineReadyState();
-    return;
+    // Then show the new map's starting position, as in the other modes; the
+    // board used to switch maps while the units stayed where they were.
   }
   engine.startNewGame(currentMap, currentMode);
 });
@@ -1288,6 +1313,9 @@ modeButtons.forEach((button) => {
     }
     currentMode = mode;
     setActiveModeButton(mode);
+    // Leaving an online match played on the opponent's pick returns to this
+    // player's own map.
+    restorePreferredMap();
     if (mode === 'online') {
       ensureOnlineClient();
       onlineReadyTurn = -1;
