@@ -73,6 +73,13 @@ interface LakeWaves {
   clear: Path2D;
 }
 
+/** A piece drawn this frame, and how. */
+interface ShownUnit {
+  unit: UnitState;
+  alpha: number;
+  highlight: boolean;
+}
+
 /** Where a projectile was first and last seen, to point its dart and draw its trail. */
 interface ProjectileTrail {
   spawn: Vector;
@@ -376,13 +383,15 @@ export class Renderer {
       this.drawBoard();
       this.drawZones(state);
       this.drawGraves(state.graves);
-      this.drawUnits(state);
+      const shown = this.drawUnits(state);
       this.drawProjectiles(state.activeProjectiles);
       if (this.fogState) {
         this.drawFogMask(this.fogState);
       }
       this.drawDragIndicator(state, options);
       this.drawStatus(state);
+      // Over the status line and the aim line, so a piece's health always reads.
+      this.drawUnitMarks(state, shown);
       if (options.showLoupe && this.loupeTip) {
         this.drawAimLoupe(this.loupeTip);
       }
@@ -827,13 +836,12 @@ export class Renderer {
     }
   }
 
-  private drawUnits(state: GameState): void {
-    const { ctx } = this;
+  /** Draws the pieces that can be seen and returns them, for drawUnitMarks(). */
+  private drawUnits(state: GameState): ShownUnit[] {
     const highlightId = state.phase !== 'ended' ? this.getUpcomingUnitId(state, state.activeTeam) : null;
-    const burningUnits = new Set(state.statuses.map((status) => status.unitId));
     const fog = this.fogState;
     const friendlyTeam = fog?.friendlyTeam ?? this.perspectiveTeam;
-    const shown: Array<{ unit: UnitState; alpha: number; highlight: boolean }> = [];
+    const shown: ShownUnit[] = [];
 
     for (const unit of state.units) {
       if (!unit.alive) {
@@ -857,8 +865,8 @@ export class Renderer {
       shown.push({ unit, alpha, highlight });
     }
 
-    // A soft chalk halo under the piece that moves next, then every piece, then
-    // the marks on top of them all, so no piece hides another's health.
+    // A soft chalk halo under the piece that moves next, then every piece. The
+    // marks go on top of them all later, so no piece hides another's health.
     for (const { unit, highlight } of shown) {
       if (highlight) {
         this.drawHighlightHalo(unit);
@@ -867,6 +875,13 @@ export class Renderer {
     for (const { unit, alpha } of shown) {
       this.drawToken(unit, alpha);
     }
+    return shown;
+  }
+
+  /** The ring round the piece that moves next, HP bars and burn badges. */
+  private drawUnitMarks(state: GameState, shown: ShownUnit[]): void {
+    const { ctx } = this;
+    const burningUnits = new Set(state.statuses.map((status) => status.unitId));
     for (const { unit, alpha, highlight } of shown) {
       ctx.save();
       if (alpha < 1) {
@@ -939,6 +954,9 @@ export class Renderer {
       if (fog && projectile.ownerTeam !== friendlyTeam) {
         const visible = this.isCircleVisible({ x: projectile.x, y: projectile.y }, projectile.radius * 1.5);
         if (!visible) {
+          // Its trail starts where it comes out of the fog, so it never points
+          // back at a hidden shooter.
+          trail.spawn = { x: projectile.x, y: projectile.y };
           continue;
         }
       }
@@ -986,10 +1004,11 @@ export class Renderer {
     const { ctx } = this;
     const ratio = Math.max(0, Math.min(1, unit.hp / unit.def.maxHp));
     const radius = unit.def.radius;
-    const width = radius * 2 + 8;
+    // As wide as the piece, so the bars of two pieces side by side never overlap.
+    const width = radius * 2;
     ctx.save();
     const center = this.enterUprightFrame(unit.position);
-    const x = center.x - radius - 4;
+    const x = center.x - radius;
     const y = center.y - radius - HP_BAR_HEIGHT - 5;
     ctx.beginPath();
     traceRoundRect(ctx, x, y, width, HP_BAR_HEIGHT, HP_BAR_HEIGHT / 2);
@@ -998,9 +1017,16 @@ export class Renderer {
     ctx.fillStyle = TABLETOP.hpTrack;
     ctx.fill();
     ctx.globalAlpha = baseAlpha;
+    ctx.save();
     ctx.clip();
     ctx.fillStyle = TEAM_COLORS[unit.team] ?? TEAM_COLORS[0];
     ctx.fillRect(x, y, width * ratio, HP_BAR_HEIGHT);
+    ctx.restore();
+    // A dark rim keeps the bar readable over water and apart from a
+    // neighbour's when two pieces stand side by side.
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = TABLETOP.hpTrack;
+    ctx.stroke();
     ctx.restore();
   }
 

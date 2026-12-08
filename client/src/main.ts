@@ -1127,6 +1127,10 @@ const ensureOnlineClient = (): OnlineMatchClient => {
       onlineStatus = status;
       onlineStatusMessage = message;
       if (status !== 'matched') {
+        // Out of a match, the selector shows this player's own pick, the map
+        // Find Match searches with, even while the board still shows the
+        // opponent's map from the match just played.
+        mapSelect.value = preferredMapId;
         onlinePendingAction = false;
         onlineReadyTurn = -1;
         lastReportedTurn = -1;
