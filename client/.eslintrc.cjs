@@ -1,3 +1,6 @@
+// Resolve tsconfig.json next to this file, not in the directory ESLint runs from.
+const path = require("path");
+
 module.exports = {
   root: true,
   env: {
@@ -20,7 +23,7 @@ module.exports = {
   settings: {
     "import/resolver": {
       typescript: {
-        project: ["./tsconfig.json"]
+        project: [path.join(__dirname, "tsconfig.json")]
       }
     }
   },
