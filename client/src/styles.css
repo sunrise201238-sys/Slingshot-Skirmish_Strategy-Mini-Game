@@ -299,7 +299,8 @@ main > * {
 /*
  * Portrait fullscreen on mobile: rotate the landscape board 90deg so it fills
  * the screen instead of collapsing into a short horizontal strip. The viewport
- * is taken out of flow and centred; pointer math compensates for the rotation.
+ * is taken out of flow and centred; pointer math compensates for the rotation,
+ * and the renderer keeps text, HP bars and icons upright (Renderer.setBoardRotated).
  */
 #board-stage.board-stage--rotated #map-viewport {
   position: absolute;

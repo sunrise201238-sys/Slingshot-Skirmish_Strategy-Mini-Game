@@ -117,6 +117,7 @@ export class Renderer {
   private isRendering = false;
   private needsRerender = false;
   private perspectiveTeam: TeamId = 0;
+  private boardRotated = false;
   private widthOverride: number | null = null;
   private fogState: FogState | null = null;
   private fogCanvas: HTMLCanvasElement | null = null;
@@ -269,6 +270,40 @@ export class Renderer {
     }
     this.widthOverride = next;
     this.updateCanvasSize();
+  }
+
+  /**
+   * Portrait fullscreen rotates the whole board -90deg with CSS (see
+   * .board-stage--rotated in styles.css). While it is rotated, text, HP bars and
+   * icons are drawn counter-rotated so they still read upright on the device.
+   */
+  setBoardRotated(rotated: boolean): void {
+    if (this.boardRotated === rotated) {
+      return;
+    }
+    this.boardRotated = rotated;
+    this.rerender();
+  }
+
+  /**
+   * Prepares the context for drawing something that must read upright on screen
+   * (text, an HP bar, an icon) around `anchor`, and returns the anchor's position
+   * in the coordinates to draw in. Callers wrap it in ctx.save() / ctx.restore().
+   *
+   * On the unrotated board nothing changes and the anchor is returned as is, so
+   * that drawing stays exactly as it was. On the rotated board screen-up is world
+   * +x and screen-right is world +y: the context is moved to the anchor and turned
+   * a quarter turn clockwise, which undoes the board's rotation there, and the
+   * anchor becomes (0, 0). Offsets "above" the anchor (negative y) then point up
+   * on screen.
+   */
+  private enterUprightFrame(anchor: Vector): Vector {
+    if (!this.boardRotated) {
+      return anchor;
+    }
+    this.ctx.translate(anchor.x, anchor.y);
+    this.ctx.rotate(Math.PI / 2);
+    return { x: 0, y: 0 };
   }
 
   private observeParent(): void {
@@ -640,23 +675,25 @@ export class Renderer {
     const { ctx } = this;
     const ratio = unit.hp / unit.def.maxHp;
     const width = unit.def.radius * 2;
-    const x = unit.position.x - unit.def.radius;
-    const y = unit.position.y - unit.def.radius - HP_BAR_HEIGHT - 4;
+    ctx.save();
+    const center = this.enterUprightFrame(unit.position);
+    const x = center.x - unit.def.radius;
+    const y = center.y - unit.def.radius - HP_BAR_HEIGHT - 4;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(x, y, width, HP_BAR_HEIGHT);
     ctx.fillStyle = unit.team === 0 ? '#4ade80' : '#f97316';
     ctx.fillRect(x, y, width * ratio, HP_BAR_HEIGHT);
     ctx.strokeStyle = 'rgba(255,255,255,0.7)';
     ctx.strokeRect(x, y, width, HP_BAR_HEIGHT);
+    ctx.restore();
   }
 
   private drawBurnIcon(unit: UnitState): void {
     const { ctx } = this;
-    const baseX = unit.position.x;
-    const baseY = unit.position.y - unit.def.radius - HP_BAR_HEIGHT - 12;
     const flameSize = Math.max(10, unit.def.radius * 0.6);
     ctx.save();
-    ctx.translate(baseX, baseY);
+    const center = this.enterUprightFrame(unit.position);
+    ctx.translate(center.x, center.y - unit.def.radius - HP_BAR_HEIGHT - 12);
     const scale = flameSize / 12;
     ctx.scale(scale, scale);
     ctx.beginPath();
@@ -700,7 +737,9 @@ export class Renderer {
       }
       const markerColor = grave.team === 0 ? 'rgba(148,163,184,0.85)' : 'rgba(250,204,21,0.85)';
       ctx.fillStyle = markerColor;
-      ctx.translate(grave.position.x, grave.position.y);
+      // The cross is an upright marker, so keep it upright on the rotated board too.
+      const anchor = this.enterUprightFrame(grave.position);
+      ctx.translate(anchor.x, anchor.y);
       ctx.rotate(-Math.PI / 8);
       ctx.fillRect(-4, -16, 8, 20);
       ctx.fillRect(-10, -10, 20, 6);
@@ -1076,7 +1115,13 @@ export class Renderer {
     ctx.font = '20px "Segoe UI", sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.textAlign = 'center';
-    ctx.fillText(message, this.map.width / 2, 32);
+    // Centred just inside the top edge of the board as the player sees it: the
+    // world's top edge, or its right edge on the rotated board.
+    const anchor = this.boardRotated
+      ? { x: this.map.width - 32, y: this.map.height / 2 }
+      : { x: this.map.width / 2, y: 32 };
+    const at = this.enterUprightFrame(anchor);
+    ctx.fillText(message, at.x, at.y);
     ctx.restore();
   }
 

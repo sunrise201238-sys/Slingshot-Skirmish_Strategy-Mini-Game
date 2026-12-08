@@ -45,7 +45,8 @@ const DRAG_INPUT_MULTIPLIER = 1.35;
 // Portrait fullscreen rotates the landscape board 90deg counter-clockwise (the
 // rotate(-90deg) on .board-stage--rotated in styles.css) so the friendly team
 // (world's left side) sits at the bottom of an upright device, with the opponent
-// at the top. The pointer <-> world conversions below assume that rotation.
+// at the top. The pointer <-> world conversions below assume that rotation, and
+// the renderer draws text, HP bars and icons counter-rotated so they stay upright.
 // Joystick travel below this fraction of the pad radius is treated as "no aim".
 const JOYSTICK_DEADZONE = 0.08;
 // Once an aim is set, fine nudges can take power this low and still fire. The
@@ -129,6 +130,7 @@ const setBoardRotated = (rotated: boolean) => {
   }
   boardRotated = rotated;
   boardStage.classList.toggle('board-stage--rotated', rotated);
+  renderer.setBoardRotated(rotated);
 };
 
 // In pseudo-fullscreen the stage is position:fixed. On iOS a fixed inset:0 box
