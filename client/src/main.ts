@@ -456,11 +456,39 @@ let pseudoFullscreenActive = false;
 // Whether the page was in native fullscreen at the last fullscreenchange, so
 // that the browser leaving it (Esc, the back gesture) can be told apart.
 let nativeFullscreenSeen = false;
+// Counts Fullscreen and Exit presses, so an exit still waiting on the browser
+// can tell that the player has pressed Fullscreen again since.
+let fullscreenPresses = 0;
+// Where the page was scrolled to when the board went fullscreen, to go back
+// there when it leaves.
+let scrollBeforeFullscreen: { x: number; y: number } | null = null;
+// What the fullscreen board covers. It leaves the Tab order while covered, or
+// Tab would walk into controls the player can't see, and Enter work them.
+const coveredByFullscreenBoard = [
+  document.querySelector('#app > header'),
+  document.querySelector('.hud'),
+  document.getElementById('team-panels'),
+].filter((element): element is HTMLElement => element instanceof HTMLElement);
+
+type FullscreenRoot = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
 
 const getFullscreenElement = (): Element | null =>
   document.fullscreenElement ?? fullscreenDocument.webkitFullscreenElement ?? null;
 
 const isNativeFullscreen = (): boolean => getFullscreenElement() === document.documentElement;
+
+// Not on iPhone, where Safari has no fullscreen for the page, and not in a
+// frame that doesn't allow it (asking there only logs errors).
+const canRequestNativeFullscreen = (): boolean => {
+  if (prefersPseudoFullscreen) {
+    return false;
+  }
+  const root = document.documentElement as FullscreenRoot;
+  const supported =
+    typeof root.requestFullscreen === 'function' || typeof root.webkitRequestFullscreen === 'function';
+  const allowed = document.fullscreenEnabled !== false || fullscreenDocument.webkitFullscreenEnabled === true;
+  return supported && allowed;
+};
 
 const isBoardFullscreen = (): boolean => pseudoFullscreenActive;
 
@@ -503,6 +531,9 @@ const applyFullscreenSideEffects = () => {
   } else {
     body.classList.remove('board-fullscreen-active');
   }
+  for (const element of coveredByFullscreenBoard) {
+    element.inert = active;
+  }
   updateFullscreenSizing();
   updateFullscreenUi();
   renderer.refreshViewport();
@@ -517,16 +548,19 @@ const applyFullscreenSideEffects = () => {
   }
 };
 
-const enterPseudoFullscreen = () => {
+const enterPseudoFullscreen = (scrollToTop: boolean) => {
   if (pseudoFullscreenActive) {
     return;
   }
   pseudoFullscreenActive = true;
+  scrollBeforeFullscreen = { x: window.scrollX, y: window.scrollY };
   boardStage.classList.add('board-stage--pseudo-fullscreen');
-  try {
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  } catch (error) {
-    window.scrollTo(0, 0);
+  if (scrollToTop) {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    } catch (error) {
+      window.scrollTo(0, 0);
+    }
   }
   applyFullscreenSideEffects();
 };
@@ -538,17 +572,15 @@ const exitPseudoFullscreen = () => {
   pseudoFullscreenActive = false;
   boardStage.classList.remove('board-stage--pseudo-fullscreen');
   applyFullscreenSideEffects();
+  const scroll = scrollBeforeFullscreen;
+  scrollBeforeFullscreen = null;
+  if (scroll) {
+    window.scrollTo(scroll.x, scroll.y);
+  }
 };
 
-const requestBoardFullscreen = async (): Promise<void> => {
-  // Lay the board out first, so the page never shows fullscreen without it.
-  enterPseudoFullscreen();
-  if (prefersPseudoFullscreen || isNativeFullscreen()) {
-    return;
-  }
-  const root = document.documentElement as HTMLElement & {
-    webkitRequestFullscreen?: () => Promise<void> | void;
-  };
+const requestNativeFullscreen = async (): Promise<void> => {
+  const root = document.documentElement as FullscreenRoot;
   try {
     if (typeof root.requestFullscreen === 'function') {
       await root.requestFullscreen();
@@ -560,9 +592,21 @@ const requestBoardFullscreen = async (): Promise<void> => {
   try {
     await root.webkitRequestFullscreen?.();
   } catch (error) {
-    // Refused (say, in an iframe without allowfullscreen): the layout alone
-    // still fills the window, as it does on iPhone.
+    // Refused: the layout alone still fills the window, as it does on iPhone.
   }
+};
+
+const requestBoardFullscreen = async (): Promise<void> => {
+  fullscreenPresses += 1;
+  const native = canRequestNativeFullscreen() && !isNativeFullscreen();
+  // Ask before laying the board out: Chrome notes the scroll position when
+  // asked and scrolls back to it on exit, so it must still be the player's.
+  // The browser only goes fullscreen after this task, by when the board is
+  // laid out, so the page never shows fullscreen without it.
+  const request = native ? requestNativeFullscreen() : null;
+  // Only the layout alone needs the page at the top (iPhone, iPad, refusals).
+  enterPseudoFullscreen(!native);
+  await request;
 };
 
 const exitNativeFullscreen = async (): Promise<void> => {
@@ -585,8 +629,21 @@ const exitNativeFullscreen = async (): Promise<void> => {
 };
 
 const exitBoardFullscreen = async (): Promise<void> => {
+  fullscreenPresses += 1;
+  const press = fullscreenPresses;
+  if (isNativeFullscreen()) {
+    // Leave native fullscreen first. handleFullscreenChange takes the board
+    // out once the browser has, so the windowed page is never drawn at
+    // fullscreen size, and the pill still reads Exit until then.
+    await exitNativeFullscreen();
+    if (press !== fullscreenPresses) {
+      return;
+    }
+  }
+  // Already done if the browser has left. Otherwise there was no native
+  // fullscreen, or the request is still pending (handleFullscreenChange
+  // leaves native fullscreen again when it lands), or the browser stayed.
   exitPseudoFullscreen();
-  await exitNativeFullscreen();
 };
 
 const handleFullscreenChange = (_event?: Event) => {
@@ -594,8 +651,8 @@ const handleFullscreenChange = (_event?: Event) => {
   const browserLeft = nativeFullscreenSeen && !native;
   nativeFullscreenSeen = native;
   if (browserLeft && pseudoFullscreenActive) {
-    // The browser left fullscreen itself (Esc, the back gesture, its own
-    // exit button): the board leaves with it.
+    // Native fullscreen ended, from the Exit pill or from the browser (Esc,
+    // the back gesture, its own exit button): the board leaves with it.
     exitPseudoFullscreen();
     return;
   }
@@ -1144,11 +1201,17 @@ window.addEventListener('orientationchange', handleViewportResize);
 window.visualViewport?.addEventListener('resize', handleViewportResize);
 window.visualViewport?.addEventListener('scroll', handleViewportResize);
 
-fullscreenButton.addEventListener('click', () => {
+fullscreenButton.addEventListener('click', (event) => {
   if (isBoardFullscreen()) {
     void exitBoardFullscreen();
   } else {
     void requestBoardFullscreen();
+  }
+  // A click or tap leaves the button focused, where Space or Enter in the
+  // middle of play would press it again (and Space could not pan the board).
+  // Pressed from the keyboard (no click count), it keeps the focus.
+  if (event.detail > 0) {
+    fullscreenButton.blur();
   }
 });
 
