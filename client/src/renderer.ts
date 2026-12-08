@@ -1388,24 +1388,46 @@ function traceRoundRect(path: CanvasPath, x: number, y: number, w: number, h: nu
   path.closePath();
 }
 
+/** True when two rects touch or overlap. */
+function rectsTouch(a: Rect, b: Rect): boolean {
+  const slack = 1;
+  return (
+    a.x <= b.x + b.width + slack &&
+    b.x <= a.x + a.width + slack &&
+    a.y <= b.y + b.height + slack &&
+    b.y <= a.y + a.height + slack
+  );
+}
+
 /** True when no other rect in the list touches or overlaps this one. */
 function isIsolatedRect(rect: Rect, index: number, all: Rect[]): boolean {
-  const slack = 1;
-  for (let other = 0; other < all.length; other += 1) {
-    if (other === index) {
-      continue;
+  return all.every((other, i) => i === index || !rectsTouch(rect, other));
+}
+
+/** The rects grouped into bodies: each rect with every rect it touches, directly or through others. */
+function groupTouchingRects(rects: Rect[]): Rect[][] {
+  const grouped = new Set<number>();
+  const bodies: Rect[][] = [];
+  rects.forEach((_, first) => {
+    if (grouped.has(first)) {
+      return;
     }
-    const b = all[other];
-    if (
-      rect.x <= b.x + b.width + slack &&
-      b.x <= rect.x + rect.width + slack &&
-      rect.y <= b.y + b.height + slack &&
-      b.y <= rect.y + rect.height + slack
-    ) {
-      return false;
+    grouped.add(first);
+    const body: Rect[] = [];
+    const queue = [first];
+    while (queue.length) {
+      const rect = rects[queue.pop() as number];
+      body.push(rect);
+      rects.forEach((other, index) => {
+        if (!grouped.has(index) && rectsTouch(rect, other)) {
+          grouped.add(index);
+          queue.push(index);
+        }
+      });
     }
-  }
-  return true;
+    bodies.push(body);
+  });
+  return bodies;
 }
 
 /** One drawing step of a wave, in wave units: x along the screen, y down it. */
@@ -1422,13 +1444,34 @@ interface WaveShape {
   below: number;
 }
 
+/** The screen box a wave covers: u across, v down. */
+interface WaveBox {
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+}
+
+/** A wave with its place on the screen: it starts at box.u0 on the waterline v. */
+interface FittedWave {
+  shape: WaveShape;
+  v: number;
+  box: WaveBox;
+}
+
+/** A placed wave, with the path it is drawn into (faint or clear). */
+interface PlacedWave extends FittedWave {
+  path: Path2D;
+}
+
 /**
- * Stylised waves scattered sparsely over the water, laid out across the screen
+ * Stylized waves scattered sparsely over the water, laid out across the screen
  * so they stay level on the rotated board too: sharp crests leaning right
  * along a flat line, after the user's sketch. Each wave has its own size,
- * number of crests and spacing, and every one lies wholly in the water: one
- * that would reach the shore slides along its row or gets smaller, and a lake
- * the rows miss still gets one.
+ * number of crests and spacing, and every one lies in the water well clear of
+ * the shore: one that would come too close slides along its row or gets
+ * smaller. A body of water the rows leave short still gets its share, spread
+ * evenly over it, and a lake on its own always gets one.
  */
 function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { faint: Path2D; clear: Path2D } {
   const faint = new Path2D();
@@ -1444,25 +1487,43 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
   const inLake = (lake: Rect, p: Vector) =>
     p.x >= lake.x && p.x <= lake.x + lake.width && p.y >= lake.y && p.y <= lake.y + lake.height;
   // Walls are drawn over the water, so a wave keeps clear of them too.
-  const nearWall = (p: Vector) =>
-    map.walls.some(
-      (wall) =>
-        p.x >= wall.x - 3 * k &&
-        p.x <= wall.x + wall.width + 3 * k &&
-        p.y >= wall.y - 3 * k &&
-        p.y <= wall.y + wall.height + 3 * k,
-    );
+  const nearWall = (wall: Rect, p: Vector) =>
+    p.x >= wall.x - 3 * k &&
+    p.x <= wall.x + wall.width + 3 * k &&
+    p.y >= wall.y - 3 * k &&
+    p.y <= wall.y + wall.height + 3 * k;
+  // The lakes and walls that reach each band of the screen, so a point is only
+  // tested against the few near it (the Rift's lakes are over a hundred strips).
+  const band = 8 * k;
+  const lakeBands: Rect[][] = [];
+  const wallBands: Rect[][] = [];
+  const file = (bands: Rect[][], rect: Rect, pad: number) => {
+    const v0 = rotated ? map.width - rect.x - rect.width : rect.y;
+    const v1 = v0 + (rotated ? rect.width : rect.height);
+    // A unit of slack, so rounding never leaves a rect out of a band it reaches.
+    const last = Math.floor((v1 + pad + 1) / band);
+    for (let i = Math.max(0, Math.floor((v0 - pad - 1) / band)); i <= last; i += 1) {
+      (bands[i] ??= []).push(rect);
+    }
+  };
+  lakes.forEach((lake) => file(lakeBands, lake, 0));
+  map.walls.forEach((wall) => file(wallBands, wall, 3 * k));
   const inWater = (u: number, v: number) => {
     const p = toWorld(u, v);
-    return lakes.some((lake) => inLake(lake, p)) && !nearWall(p);
+    const i = Math.floor(v / band);
+    return (
+      (lakeBands[i] ?? []).some((lake) => inLake(lake, p)) && !(wallBands[i] ?? []).some((wall) => nearWall(wall, p))
+    );
   };
   // An integer generator rather than Math.sin, so every browser lays out the same waves.
   const random = seededRandom(`${map.id}|${rotated ? 'portrait' : 'landscape'}`);
-  const margin = 5 * k;
+  // How far every wave keeps from the shore, walls included.
+  const margin = 10 * k;
   const probe = 2 * k;
   // The table frame covers the board's outer edge (see drawTableFrame): shore too.
   const frame = 11 * k;
-  const placed: { u0: number; u1: number; v0: number; v1: number }[] = [];
+  // Waves are drawn once all are placed, as evening them out below can move some.
+  const placed: PlacedWave[] = [];
 
   // Sharp crests leaning right along a flat line, with a little drop at the end.
   const finWave = (crests: number, size: number): WaveShape => {
@@ -1543,7 +1604,11 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
     }
   };
 
-  const place = (u: number, v: number, size: number) => {
+  // A wave of about `size` centered on u along the waterline v, slid along it to
+  // clear the shore or, failing that, made a single smaller crest. Null when
+  // neither fits, or when it would lie behind the status text (see drawStatus):
+  // that water stays plain.
+  const fit = (u: number, v: number, size: number): FittedWave | null => {
     let shape = finWave(1 + Math.floor(random() * 3), size);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const water = openWater(u, v, shape.length + margin, shape.up, shape.below);
@@ -1552,23 +1617,29 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
         const hi = water[1] - margin - shape.length;
         const u0 = Math.min(Math.max(u - shape.length / 2, lo), hi);
         const box = { u0, u1: u0 + shape.length, v0: v - shape.up, v1: v + shape.below };
-        // Leave the water behind the status text (see drawStatus) plain.
         const behindStatus = box.v0 < 66 * k && box.u0 < wide / 2 + 170 * k && box.u1 > wide / 2 - 170 * k;
-        const crowded = placed.some(
-          (other) =>
-            box.u0 < other.u1 + 10 * k &&
-            other.u0 < box.u1 + 10 * k &&
-            box.v0 < other.v1 + 8 * k &&
-            other.v0 < box.v1 + 8 * k,
-        );
-        if (!crowded && !behindStatus) {
-          placed.push(box);
-          emit(random() < 0.5 ? faint : clear, shape, u0, v);
-        }
-        return;
+        return behindStatus ? null : { shape, v, box };
       }
       // No room here: try once more with a single, smaller crest.
       shape = finWave(1, size * 0.75);
+    }
+    return null;
+  };
+  const crowded = (box: WaveBox) =>
+    placed.some(
+      ({ box: other }) =>
+        box.u0 < other.u1 + 10 * k &&
+        other.u0 < box.u1 + 10 * k &&
+        box.v0 < other.v1 + 8 * k &&
+        other.v0 < box.v1 + 8 * k,
+    );
+  const commit = (wave: FittedWave) => {
+    placed.push({ ...wave, path: random() < 0.5 ? faint : clear });
+  };
+  const place = (u: number, v: number, size: number) => {
+    const wave = fit(u, v, size);
+    if (wave && !crowded(wave.box)) {
+      commit(wave);
     }
   };
 
@@ -1588,24 +1659,209 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
     }
   }
 
-  // A lake on its own that the rows missed still gets a wave, off its centre.
+  // Each body of water then gets the waves its size earns, as the rows place one
+  // in about three cells out of four but can leave a body short: half a lake
+  // can lie behind the status text, or the skips can bunch up.
+  const cell = stepAcross * stepDown;
+  // A wave a row above or below counts as nearer than one a row-step to the
+  // side, so waves spread out across rather than stack.
+  const across = stepAcross;
+  const down = stepDown / 0.6;
+  const center = (box: WaveBox) => ({ u: (box.u0 + box.u1) / 2, v: (box.v0 + box.v1) / 2 });
+  // Water a wave may spread into: in a lake, clear of the walls and the frame,
+  // and not behind the status text.
+  const open = (u: number, v: number) =>
+    u >= frame &&
+    u <= wide - frame &&
+    v >= frame &&
+    v <= tall - frame &&
+    inWater(u, v) &&
+    !(v < 66 * k && Math.abs(u - wide / 2) < 170 * k);
+  // How far the water runs from (u, v) in the direction (du, dv), up to
+  // `limit`, in steps of two probes: close enough to weigh a spot.
+  const reach = (u: number, v: number, du: number, dv: number, limit: number) => {
+    const step = 2 * probe;
+    let distance = 0;
+    while (distance < limit && open(u + du * (distance + step), v + dv * (distance + step))) {
+      distance += step;
+    }
+    return distance;
+  };
+  // How a wave sits between two shores, `a` and `b` away on either side of its
+  // `extent`: where the water runs a cell (`scale`) or more, the wave keeps
+  // about half its spacing from the shore, as if a wave lay twice as far off;
+  // across narrower water, where waves go in single file, it only keeps to the
+  // middle half of the room it has.
+  const shoreRoom = (a: number, b: number, extent: number, scale: number) =>
+    a + b + extent >= scale
+      ? (2 * Math.min(a, b)) / scale
+      : Math.min(1, (4 * Math.min(a, b)) / Math.max(a + b, probe));
+  // How much room a wave has, in cells, up to one (beyond that every spot is as
+  // good): how far it is from the nearest other wave, and from the shore.
+  const room = (box: WaveBox) => {
+    const c = center(box);
+    let nearest = 1;
+    for (const other of placed) {
+      const o = center(other.box);
+      const du = (c.u - o.u) / across;
+      const dv = (c.v - o.v) / down;
+      // sqrt rather than Math.hypot, which browsers may round differently.
+      nearest = Math.min(nearest, Math.sqrt(du * du + dv * dv));
+    }
+    const left = reach(box.u0, c.v, -1, 0, across);
+    const right = reach(box.u1, c.v, 1, 0, across);
+    const up = reach(c.u, box.v0, 0, -1, down);
+    const under = reach(c.u, box.v1, 0, 1, down);
+    return Math.min(
+      nearest,
+      shoreRoom(left, right, box.u1 - box.u0, across),
+      shoreRoom(up, under, box.v1 - box.v0, down),
+    );
+  };
+  const unplace = (wave: PlacedWave) => {
+    placed.splice(placed.indexOf(wave), 1);
+  };
+  for (const body of groupTouchingRects(lakes)) {
+    // The body's water as the player sees it, less the shore under the frame.
+    const areas = body
+      .map((lake) => {
+        const u0 = rotated ? lake.y : lake.x;
+        const v0 = rotated ? map.width - lake.x - lake.width : lake.y;
+        const u1 = u0 + (rotated ? lake.height : lake.width);
+        const v1 = v0 + (rotated ? lake.width : lake.height);
+        return {
+          u0: Math.max(u0, frame),
+          u1: Math.min(u1, wide - frame),
+          v0: Math.max(v0, frame),
+          v1: Math.min(v1, tall - frame),
+        };
+      })
+      .filter((area) => area.u1 > area.u0 && area.v1 > area.v0);
+    const sizeOf = (area: WaveBox) => (area.u1 - area.u0) * (area.v1 - area.v0);
+    const water = areas.reduce((sum, area) => sum + sizeOf(area), 0);
+    const target = Math.round((water / cell) * 0.75);
+    const inBody = (box: WaveBox) => {
+      const foot = toWorld((box.u0 + box.u1) / 2, box.v1);
+      return body.some((lake) => inLake(lake, foot));
+    };
+    const own = placed.filter((wave) => inBody(wave.box));
+    if (own.length >= target) {
+      continue;
+    }
+    // A wave at a spot drawn evenly over the body's water: an area picked by
+    // its size, then a spot in it.
+    const drawWave = () => {
+      let pick = random() * water;
+      let area = areas[0];
+      for (const candidate of areas) {
+        area = candidate;
+        pick -= sizeOf(candidate);
+        if (pick < 0) {
+          break;
+        }
+      }
+      const u = area.u0 + random() * (area.u1 - area.u0);
+      const v = area.v0 + random() * (area.v1 - area.v0);
+      return fit(u, v, (7 + random() * 4) * k);
+    };
+    // The same wave moved a little, and maybe reshaped.
+    const nudge = (wave: FittedWave) =>
+      fit(
+        center(wave.box).u + (random() - 0.5) * across * 0.5,
+        wave.v + (random() - 0.5) * down * 0.5,
+        (7 + random() * 4) * k,
+      );
+    // The roomiest of `current` and several other waves, drawn anywhere on the
+    // body or, half of them, near `current`.
+    const roomiest = <T extends FittedWave | null>(current: T): FittedWave | T => {
+      let best: FittedWave | T = current;
+      let bestRoom = current ? room(current.box) : -1;
+      for (let spot = 0; spot < 24 && bestRoom < 1; spot += 1) {
+        const wave = current && spot % 2 === 1 ? nudge(current) : drawWave();
+        if (!wave || crowded(wave.box) || !inBody(wave.box)) {
+          continue;
+        }
+        const around = room(wave.box);
+        if (around > bestRoom) {
+          best = wave;
+          bestRoom = around;
+        }
+      }
+      return best;
+    };
+    // A small body, of three waves or fewer, is laid out afresh, since where so
+    // few waves fall shows; a bigger one keeps the rows' waves and gains the
+    // rest. The new waves all go in first, then each moves to a roomier spot
+    // when one turns up, a few times over, so they settle evenly; any still
+    // cramped after that is dropped, the most cramped first.
+    const fresh = target <= 3;
+    if (fresh) {
+      own.forEach(unplace);
+    }
+    const added: PlacedWave[] = [];
+    const kept = fresh ? 0 : own.length;
+    for (let round = 0; kept + added.length < target && round < 2 * target; round += 1) {
+      const wave = roomiest(null);
+      if (wave) {
+        commit(wave);
+        added.push(placed[placed.length - 1]);
+      }
+    }
+    for (let pass = 0; pass < 3; pass += 1) {
+      for (const wave of added) {
+        unplace(wave);
+        const { shape, v, box } = roomiest(wave);
+        Object.assign(wave, { shape, v, box });
+        placed.push(wave);
+      }
+    }
+    for (;;) {
+      let worst: PlacedWave | null = null;
+      let worstRoom = 0.4;
+      for (const wave of added) {
+        unplace(wave);
+        const around = room(wave.box);
+        placed.push(wave);
+        if (around < worstRoom) {
+          worst = wave;
+          worstRoom = around;
+        }
+      }
+      if (!worst) {
+        break;
+      }
+      unplace(worst);
+      added.splice(added.indexOf(worst), 1);
+    }
+    // Never leave a body with fewer waves than the rows gave it.
+    if (fresh && added.length < own.length) {
+      added.forEach(unplace);
+      placed.push(...own);
+    }
+  }
+
+  // A lake on its own that still has no wave gets one, off its center.
   lakes.forEach((lake, index) => {
     if (!isIsolatedRect(lake, index, lakes)) {
       return;
     }
-    if (placed.some((wave) => inLake(lake, toWorld((wave.u0 + wave.u1) / 2, wave.v1)))) {
+    if (placed.some(({ box }) => inLake(lake, toWorld((box.u0 + box.u1) / 2, box.v1)))) {
       return;
     }
     const size = (6 + random() * 3) * k;
     const cx = lake.x + lake.width * (0.4 + random() * 0.2);
     const cy = lake.y + lake.height * (0.4 + random() * 0.2);
-    // The waterline sits a little below the point, so the crest centres on it.
+    // The waterline sits a little below the point, so the crest centers on it.
     if (rotated) {
       place(cy, map.width - cx + size * 0.4, size);
     } else {
       place(cx, cy + size * 0.4, size);
     }
   });
+
+  for (const wave of placed) {
+    emit(wave.path, wave.shape, wave.box.u0, wave.v);
+  }
   return { faint, clear };
 }
 
