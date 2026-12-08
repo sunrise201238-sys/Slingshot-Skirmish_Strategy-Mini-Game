@@ -42,10 +42,10 @@ const joystickPowDecButton = document.getElementById('joystick-pow-dec') as HTML
 const joystickPowIncButton = document.getElementById('joystick-pow-inc') as HTMLButtonElement;
 const ZOOM_STEP = 1.2;
 const DRAG_INPUT_MULTIPLIER = 1.35;
-// Rotating the landscape board into a portrait viewport. 90deg counter-clockwise
-// so the friendly team (world's left side) sits at the bottom of an upright
-// device, with the opponent at the top.
-const BOARD_ROTATION_DEG = -90;
+// Portrait fullscreen rotates the landscape board 90deg counter-clockwise (the
+// rotate(-90deg) on .board-stage--rotated in styles.css) so the friendly team
+// (world's left side) sits at the bottom of an upright device, with the opponent
+// at the top. The pointer <-> world conversions below assume that rotation.
 // Joystick travel below this fraction of the pad radius is treated as "no aim".
 const JOYSTICK_DEADZONE = 0.08;
 // Once an aim is set, fine nudges can take power this low and still fire. The
@@ -235,6 +235,7 @@ const applyStageAspect = (map: MapDefinition) => {
 let currentState: GameState;
 let isDragging = false;
 let dragOrigin: Vector | null = null;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- written by the retired drag mode, kept for reference
 let dragCurrent: Vector | null = null;
 let dragPointerId: number | null = null;
 let dragVector: Vector | null = null;
@@ -245,15 +246,11 @@ let panKeyActive = false;
 let lastAimResetKey: string | null = null;
 // JS-mode anchored popup: tap the active dot to open the joystick beside it.
 let joystickPopupOpen = false;
-let dotTapPointerId: number | null = null;
-let dotTapStartClient: { x: number; y: number } | null = null;
 // When the player drags the popup by its handle, remember that position (kept
 // within the turn) so auto-placement doesn't override it.
 let joystickManualPos: { left: number; top: number } | null = null;
 let popupDragPointerId: number | null = null;
 let popupDragStart: { pointerX: number; pointerY: number; left: number; top: number } | null = null;
-const DOT_TAP_SCREEN_PADDING = 22;
-const DOT_TAP_MOVE_THRESHOLD = 8;
 type PointerPosition = { clientX: number; clientY: number };
 const activeTouchPointers = new Map<number, PointerPosition>();
 interface PinchState {
@@ -1024,6 +1021,7 @@ const positionJoystickPopup = (): void => {
   joystickPanel.style.top = `${best.y}px`;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- retired tap-to-open joystick popup, kept in place (unreachable) by request
 const openJoystickPopup = (): void => {
   if (fireControlMode !== 'joystick' || !engine.canPlayerAct()) {
     return;
@@ -1126,7 +1124,7 @@ const ensureOnlineClient = (): OnlineMatchClient => {
       }
       updateUi(currentState);
     },
-    onMatchFound: ({ matchId, team, mapId }) => {
+    onMatchFound: ({ team, mapId }) => {
       onlineTeam = team;
       onlinePendingAction = false;
       onlineReadyTurn = -1;
@@ -1918,6 +1916,7 @@ function clientDeltaToWorldDelta(deltaClientX: number, deltaClientY: number): Ve
 
 // Rotate a screen-space direction into world space. World x/y share a uniform
 // pixel scale, so only the rotation matters (no anisotropic scaling).
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- retired joystick helper, kept in place (unreachable) by request
 function rotateScreenVectorToWorld(vector: Vector): Vector {
   if (!boardRotated) {
     return { ...vector };

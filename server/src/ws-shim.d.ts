@@ -15,7 +15,7 @@ declare module 'ws' {
     on(event: 'pong', listener: () => void): this;
   }
 
-  export class WebSocketServer<T = WebSocket> extends EventEmitter {
+  export class WebSocketServer extends EventEmitter {
     constructor(options: { server: unknown; path?: string });
     on(event: 'connection', listener: (socket: WebSocket) => void): this;
   }

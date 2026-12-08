@@ -5,7 +5,6 @@ import type {
   GraveMarker,
   MapDefinition,
   SimulationFrameProjectile,
-  SimulationFrameZone,
   UnitState,
   Vector,
   TeamId,

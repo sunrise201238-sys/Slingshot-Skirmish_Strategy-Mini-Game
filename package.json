@@ -11,7 +11,7 @@
     "build": "npm run build --workspace shared && npm run build --workspace server && npm run build --workspace client",
     "start": "npm run start --workspace server",
     "start:server": "npm run start --workspace server",
-    "lint": "npm run lint --workspace client && npm run lint --workspace server",
+    "lint": "npm run lint --workspace client && npm run lint --workspace server && npm run lint --workspace shared",
     "typecheck": "npm run typecheck --workspace client",
     "format": "npm run format --workspace client && npm run format --workspace server"
   },
