@@ -1286,6 +1286,9 @@ mapSelect.addEventListener('change', () => {
       client.leaveMatch();
     } else if (onlineStatus === 'queued' || onlineStatus === 'connecting') {
       client.cancelQueue();
+    } else {
+      // A search that resumes once a lost connection is back uses the new pick.
+      client.changeQueueMap(currentMap.id);
     }
     onlineReadyTurn = -1;
     lastReportedTurn = -1;
