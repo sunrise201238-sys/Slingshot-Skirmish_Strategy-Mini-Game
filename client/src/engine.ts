@@ -81,7 +81,7 @@ export class GameEngine {
     this.map = structuredClone(map);
     this.loadout = [...loadout];
     this.mode = mode;
-    this.playerTeam = playerTeam;
+    this.playerTeam = mode === 'online' ? playerTeam : PLAYER_TEAM;
     this.turnCounter = 0;
     this.state = this.createInitialState();
   }
@@ -99,7 +99,12 @@ export class GameEngine {
     if (map) {
       this.map = structuredClone(map);
     }
-    if (playerTeam !== undefined) {
+    if (this.mode !== 'online') {
+      // Only online play can seat the local player on Team Two. Bot and hotseat
+      // always seat them on Team One (the bot is hard-wired to Team Two), so a
+      // team left over from an online match must not carry into those modes.
+      this.playerTeam = PLAYER_TEAM;
+    } else if (playerTeam !== undefined) {
       this.playerTeam = playerTeam;
     }
     this.turnCounter = 0;
