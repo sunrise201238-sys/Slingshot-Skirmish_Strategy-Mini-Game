@@ -106,7 +106,10 @@ const tryMatchPlayers = () => {
     if (!first || !second) {
       break;
     }
-    const mapId = first.mapId || 'training-grounds';
+    // Each player queued with the map they picked. When the picks differ, play
+    // one of the two at random, so neither player's pick always wins.
+    const picks = [first.mapId, second.mapId].filter((id) => typeof id === 'string' && id.length > 0);
+    const mapId = picks.length > 0 ? picks[Math.floor(Math.random() * picks.length)] : 'training-grounds';
     const matchId = randomUUID();
     const match: MatchSession = {
       id: matchId,
@@ -122,6 +125,7 @@ const tryMatchPlayers = () => {
     first.status = 'matched';
     first.matchId = matchId;
     first.team = 0;
+    first.mapId = mapId;
     second.status = 'matched';
     second.matchId = matchId;
     second.team = 1;
