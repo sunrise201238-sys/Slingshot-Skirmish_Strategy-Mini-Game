@@ -357,37 +357,9 @@ main > * {
   touch-action: none;
 }
 
-#board-stage:fullscreen,
-#board-stage:-webkit-full-screen {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  aspect-ratio: auto;
-  border-radius: 0;
-  padding:
-    calc(var(--safe-top) + 0.6rem)
-    calc(env(safe-area-inset-right, 0px) + 0.45rem)
-    calc(env(safe-area-inset-bottom, 0px) + 1.35rem)
-    calc(env(safe-area-inset-left, 0px) + 0.45rem);
-  box-sizing: border-box;
-  background: var(--walnut-night);
-  overflow: hidden;
-}
-
-#board-stage:fullscreen #map-viewport,
-#board-stage:-webkit-full-screen #map-viewport {
-  width: var(--board-fullscreen-width, 100vw);
-  max-width: 100%;
-  aspect-ratio: var(--board-aspect, 16 / 9);
-}
-
+/* The fullscreen board, on every device. Where the browser has native
+   fullscreen, main.ts puts the whole page in it as well, never the stage, so
+   the Exit pill outside the stage stays on screen. */
 #board-stage.board-stage--pseudo-fullscreen {
   position: fixed;
   inset: 0;

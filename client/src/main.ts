@@ -437,14 +437,23 @@ const fullscreenDocument = document as Document & {
   webkitFullscreenEnabled?: boolean;
 };
 
+// The board's fullscreen is always the pseudo-fullscreen layout: the stage
+// fixed over the page. Where the browser offers native fullscreen (desktop,
+// Android phones), the whole page goes fullscreen with it, which hides the
+// browser's toolbars. The page and not the stage, because a native fullscreen
+// element is drawn in the top layer, above everything outside it, and the
+// Exit pill (.board-controls) sits beside the stage, not in it.
 let pseudoFullscreenActive = false;
+// Whether the page was in native fullscreen at the last fullscreenchange, so
+// that the browser leaving it (Esc, the back gesture) can be told apart.
+let nativeFullscreenSeen = false;
 
 const getFullscreenElement = (): Element | null =>
   document.fullscreenElement ?? fullscreenDocument.webkitFullscreenElement ?? null;
 
-const isNativeBoardFullscreen = (): boolean => getFullscreenElement() === boardStage;
+const isNativeFullscreen = (): boolean => getFullscreenElement() === document.documentElement;
 
-const isBoardFullscreen = (): boolean => pseudoFullscreenActive || isNativeBoardFullscreen();
+const isBoardFullscreen = (): boolean => pseudoFullscreenActive;
 
 const updateFullscreenUi = () => {
   const active = isBoardFullscreen();
@@ -523,50 +532,32 @@ const exitPseudoFullscreen = () => {
 };
 
 const requestBoardFullscreen = async (): Promise<void> => {
-  if (prefersPseudoFullscreen) {
-    enterPseudoFullscreen();
+  // Lay the board out first, so the page never shows fullscreen without it.
+  enterPseudoFullscreen();
+  if (prefersPseudoFullscreen || isNativeFullscreen()) {
     return;
   }
-  let requestedNative = false;
-  try {
-    if (typeof boardStage.requestFullscreen === 'function') {
-      const result = boardStage.requestFullscreen();
-      requestedNative = true;
-      if (result instanceof Promise) {
-        await result;
-      }
-      if (isNativeBoardFullscreen()) {
-        return;
-      }
-    }
-  } catch (error) {
-    requestedNative = false;
-  }
-  const stageWithWebkit = boardStage as HTMLDivElement & {
+  const root = document.documentElement as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;
   };
   try {
-    if (typeof stageWithWebkit.webkitRequestFullscreen === 'function') {
-      const result = stageWithWebkit.webkitRequestFullscreen();
-      requestedNative = true;
-      if (result instanceof Promise) {
-        await result;
-      }
-      if (isNativeBoardFullscreen()) {
-        return;
-      }
+    if (typeof root.requestFullscreen === 'function') {
+      await root.requestFullscreen();
+      return;
     }
   } catch (error) {
-    requestedNative = false;
+    // try the prefixed call below
   }
-  if (!requestedNative || !isNativeBoardFullscreen()) {
-    enterPseudoFullscreen();
+  try {
+    await root.webkitRequestFullscreen?.();
+  } catch (error) {
+    // Refused (say, in an iframe without allowfullscreen): the layout alone
+    // still fills the window, as it does on iPhone.
   }
 };
 
-const exitBoardFullscreen = async (): Promise<void> => {
-  if (pseudoFullscreenActive && !isNativeBoardFullscreen()) {
-    exitPseudoFullscreen();
+const exitNativeFullscreen = async (): Promise<void> => {
+  if (!isNativeFullscreen()) {
     return;
   }
   try {
@@ -575,25 +566,33 @@ const exitBoardFullscreen = async (): Promise<void> => {
       return;
     }
   } catch (error) {
+    // try the prefixed call below
+  }
+  try {
+    await fullscreenDocument.webkitExitFullscreen?.();
+  } catch (error) {
     // ignore exit errors
-  }
-  if (typeof fullscreenDocument.webkitExitFullscreen === 'function') {
-    try {
-      await fullscreenDocument.webkitExitFullscreen();
-      return;
-    } catch (error) {
-      // ignore exit errors
-    }
-  }
-  if (pseudoFullscreenActive) {
-    exitPseudoFullscreen();
   }
 };
 
+const exitBoardFullscreen = async (): Promise<void> => {
+  exitPseudoFullscreen();
+  await exitNativeFullscreen();
+};
+
 const handleFullscreenChange = (_event?: Event) => {
-  if (isNativeBoardFullscreen()) {
-    pseudoFullscreenActive = false;
-    boardStage.classList.remove('board-stage--pseudo-fullscreen');
+  const native = isNativeFullscreen();
+  const browserLeft = nativeFullscreenSeen && !native;
+  nativeFullscreenSeen = native;
+  if (browserLeft && pseudoFullscreenActive) {
+    // The browser left fullscreen itself (Esc, the back gesture, its own
+    // exit button): the board leaves with it.
+    exitPseudoFullscreen();
+    return;
+  }
+  if (native && !pseudoFullscreenActive) {
+    // Exit was pressed while the browser was still going fullscreen.
+    void exitNativeFullscreen();
   }
   applyFullscreenSideEffects();
 };
@@ -1111,18 +1110,10 @@ updateZoomUi();
 updateFullscreenUi();
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange as EventListener);
-document.addEventListener('fullscreenerror', () => {
-  if (!isNativeBoardFullscreen() && !pseudoFullscreenActive) {
-    enterPseudoFullscreen();
-  }
-});
-document.addEventListener('webkitfullscreenerror', (() => {
-  if (!isNativeBoardFullscreen() && !pseudoFullscreenActive) {
-    enterPseudoFullscreen();
-  }
-}) as EventListener);
+// A refused native request needs nothing: the board is already laid out
+// fullscreen by then. In native fullscreen the browser handles Escape itself.
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && pseudoFullscreenActive && !isNativeBoardFullscreen()) {
+  if (event.key === 'Escape' && pseudoFullscreenActive && !isNativeFullscreen()) {
     exitPseudoFullscreen();
   }
 });
