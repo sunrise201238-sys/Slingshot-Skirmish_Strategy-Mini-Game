@@ -39,7 +39,7 @@ Each unit definition combines baseline stats with optional projectiles or area e
 Maps define arena bounds, spawn points, static walls, and lakes that absorb movement. The engine nudges spawn positions away from hazards to prevent unfair overlaps, and abilities such as AoE zones inherit team-tinted colors for instant readability.
 
 ## Look & Feel
-The board is drawn as a tabletop game: a felt cloth in a wooden frame, oak walls, and lakes with ripples. Every unit is a game piece in its team's color (blue for Team One, orange for Team Two), and each role has its own emblem, so you can tell them apart from across the table:
+The board is drawn as a tabletop game: a felt cloth in a wooden frame, oak walls, and lakes with sharp wave crests. Every unit is a game piece in its team's color (blue for Team One, orange for Team Two), and each role has its own emblem, so you can tell them apart from across the table:
 
 - **Soldier:** a light wooden face with a dark sword.
 - **Archer:** a light bow and arrow on the team color, always aimed at the enemy side.

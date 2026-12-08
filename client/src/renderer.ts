@@ -1422,16 +1422,13 @@ interface WaveShape {
   below: number;
 }
 
-/** Bezier handle length for a quarter circle of radius 1. */
-const QUARTER_ARC = 0.5523;
-
 /**
- * Stylised waves scattered over the water, laid out across the screen so they
- * stay level on the rotated board too. Two kinds, after the user's sketch:
- * crests that curl over, and sharp crests along a flat line, all rolling to
- * the right. Each wave has its own size, number of crests and spacing, and
- * every one lies wholly in the water: one that would reach the shore slides
- * along its row or gets smaller, and a lake the rows miss still gets one.
+ * Stylised waves scattered sparsely over the water, laid out across the screen
+ * so they stay level on the rotated board too: sharp crests leaning right
+ * along a flat line, after the user's sketch. Each wave has its own size,
+ * number of crests and spacing, and every one lies wholly in the water: one
+ * that would reach the shore slides along its row or gets smaller, and a lake
+ * the rows miss still gets one.
  */
 function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { faint: Path2D; clear: Path2D } {
   const faint = new Path2D();
@@ -1466,53 +1463,6 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
   // The table frame covers the board's outer edge (see drawTableFrame): shore too.
   const frame = 11 * k;
   const placed: { u0: number; u1: number; v0: number; v1: number }[] = [];
-
-  // A crest that rises from the water and curls over to the right, rolling
-  // back in on itself.
-  const curlWave = (crests: number, size: number): WaveShape => {
-    const lead = size * (0.6 + random() * 0.9);
-    const steps: WaveStep[] = [
-      { op: 'M', pts: [0, 0] },
-      { op: 'L', pts: [lead, 0] },
-    ];
-    let x = lead;
-    let up = 0;
-    let end = lead;
-    for (let i = 0; i < crests; i += 1) {
-      const h = size * (i === 0 ? 1 : 0.65 + random() * 0.45);
-      const back = h * (1.3 + random() * 0.5);
-      // The curl is a spiral of three quarter turns, each tighter than the last.
-      const r = h * (0.44 + random() * 0.06);
-      const r2 = r * 0.6;
-      const r3 = r2 * 0.6;
-      const top = x + back;
-      const innerY = -h + 2 * r - r2;
-      const tipX = top - r2 + r3;
-      const q = QUARTER_ARC;
-      if (i > 0) {
-        steps.push({ op: 'M', pts: [x, 0] });
-      }
-      steps.push(
-        // The back leaves the water flat and meets the crest level.
-        { op: 'C', pts: [x + back * 0.5, 0, x + back * 0.55, -h, top, -h] },
-        // Over the crest, down its front and back under it...
-        { op: 'C', pts: [top + r * q, -h, top + r, -h + r - r * q, top + r, -h + r] },
-        { op: 'C', pts: [top + r, -h + r + r * q, top + r * q, -h + 2 * r, top, -h + 2 * r] },
-        // ...curling up and in.
-        { op: 'C', pts: [top - r2 * q, innerY + r2, top - r2, innerY + r2 * q, top - r2, innerY] },
-        { op: 'C', pts: [top - r2, innerY - r3 * q, tipX - r3 * q, innerY - r3, tipX, innerY - r3] },
-      );
-      up = Math.max(up, h);
-      end = top + r;
-      x = top + r * 0.5;
-    }
-    if (random() < 0.5) {
-      const tail = size * (0.5 + random() * 0.7);
-      steps.push({ op: 'M', pts: [x, 0] }, { op: 'L', pts: [end + tail, 0] });
-      end += tail;
-    }
-    return { steps, length: end, up, below: 0 };
-  };
 
   // Sharp crests leaning right along a flat line, with a little drop at the end.
   const finWave = (crests: number, size: number): WaveShape => {
@@ -1594,7 +1544,7 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
   };
 
   const place = (u: number, v: number, size: number) => {
-    let shape = random() < 0.5 ? curlWave(random() < 0.65 ? 1 : 2, size) : finWave(1 + Math.floor(random() * 3), size);
+    let shape = finWave(1 + Math.floor(random() * 3), size);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const water = openWater(u, v, shape.length + margin, shape.up, shape.below);
       if (water && water[1] - water[0] - 2 * margin >= shape.length) {
@@ -1618,12 +1568,12 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
         return;
       }
       // No room here: try once more with a single, smaller crest.
-      shape = random() < 0.5 ? curlWave(1, size * 0.75) : finWave(1, size * 0.75);
+      shape = finWave(1, size * 0.75);
     }
   };
 
-  const stepAcross = 160 * k;
-  const stepDown = 62 * k;
+  const stepAcross = 190 * k;
+  const stepDown = 72 * k;
   let row = 0;
   for (let v = stepDown * 0.65; v < tall; v += stepDown, row += 1) {
     const shift = row % 2 === 0 ? 0 : stepAcross / 2;
