@@ -12,8 +12,11 @@ export function scale(v: Vector, factor: number): Vector {
   return { x: v.x * factor, y: v.y * factor };
 }
 
+// Not Math.hypot: browsers approximate it differently, so two online clients
+// could compute slightly different shots from the same input. +, * and sqrt
+// are correctly rounded (IEEE 754), so this gives the same result everywhere.
 export function length(v: Vector): number {
-  return Math.hypot(v.x, v.y);
+  return Math.sqrt(v.x * v.x + v.y * v.y);
 }
 
 export function normalize(v: Vector): Vector {
@@ -30,7 +33,9 @@ export function clampMagnitude(v: Vector, maxLen: number): Vector {
 }
 
 export function distance(a: Vector, b: Vector): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return Math.sqrt(dx * dx + dy * dy);
 }
 
 export function lerp(a: number, b: number, t: number): number {

@@ -68,6 +68,9 @@ export class GameEngine {
   private playerTeam: TeamId;
   private onlineReady = true;
   private turnCounter = 0;
+  // Bumped whenever the state is replaced, so a shot still animating on the old
+  // state stops instead of writing its frames and result into the new one.
+  private animationGeneration = 0;
   private queuedNetworkActions: QueuedNetworkAction[] = [];
 
   constructor(
@@ -91,6 +94,7 @@ export class GameEngine {
       window.clearTimeout(this.pendingBotTimeout);
       this.pendingBotTimeout = null;
     }
+    this.animationGeneration += 1;
     this.projectileCounter = 0;
     this.zoneCounter = 0;
     if (mode) {
@@ -133,6 +137,7 @@ export class GameEngine {
     if (this.mode !== 'online') {
       return;
     }
+    this.animationGeneration += 1;
     this.state = structuredClone(state);
     this.turnCounter = Math.max(0, Math.floor(turnCounter));
     this.queuedNetworkActions = [];
@@ -246,7 +251,11 @@ export class GameEngine {
 
   private animate(result: SimulationResult, actingTeam: TeamId): void {
     const frames = result.frames;
+    const generation = this.animationGeneration;
     const playNext = (index: number) => {
+      if (generation !== this.animationGeneration) {
+        return;
+      }
       if (index >= frames.length) {
         this.finalize(result, actingTeam);
         return;
@@ -262,14 +271,16 @@ export class GameEngine {
   private finalize(result: SimulationResult, actingTeam: TeamId): void {
     this.applyFinalUnits(result.finalUnits);
     const deathOutcome = this.registerDeaths(result.deaths);
-    if (deathOutcome === 'draw') {
-      this.handleDraw();
-      return;
-    }
     if (deathOutcome !== null) {
-      const losingTeam = deathOutcome as TeamId;
-      const winner = this.getOpponentTeam(losingTeam);
-      this.handleWin(winner);
+      // The shot that ends the game still counts as a turn: online clients
+      // report every shot under the server's turn number, this one included,
+      // so both screens are synced to the same final state.
+      this.turnCounter += 1;
+      if (deathOutcome === 'draw') {
+        this.handleDraw();
+      } else {
+        this.handleWin(this.getOpponentTeam(deathOutcome));
+      }
       return;
     }
     this.addZones(result.zonesToAdd);

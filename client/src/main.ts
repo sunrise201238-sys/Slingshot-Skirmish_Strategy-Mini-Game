@@ -313,7 +313,9 @@ const applyPendingOnlineStateSyncIfReady = (state: GameState): boolean => {
     onlineAwaitingSyncApply = false;
     return false;
   }
-  if (state.phase !== 'aim') {
+  // Also once the local shot ended the match: the synced state decides the
+  // result, and may even continue a match this client thought was over.
+  if (state.phase !== 'aim' && state.phase !== 'ended') {
     return false;
   }
   const payload = pendingOnlineStateSync;
@@ -351,7 +353,9 @@ const maybeReportOnlineTurnCompletion = (state: GameState): void => {
   if (state.mode !== 'online' || onlineStatus !== 'matched' || !onlineClient || onlineTeam === null) {
     return;
   }
-  if (state.winner !== null || state.phase !== 'aim') {
+  // Report every resolved shot, the one that ends the match included, so the
+  // server syncs both screens to the same final state as well.
+  if (state.phase !== 'aim' && state.phase !== 'ended') {
     return;
   }
   const turn = engine.getTurnCounter();
@@ -2010,8 +2014,10 @@ function updateUi(state: GameState): void {
   phaseLabel.textContent = phaseText;
 
   const activeId = activeUnit?.id ?? null;
-  updateUnitList(playerList, state, 0, activeId);
-  updateUnitList(botList, state, 1, activeId);
+  // The first list is the local player's squad ("You" online), which is Team
+  // Two for the second player in an online match.
+  updateUnitList(playerList, state, localTeam, activeId);
+  updateUnitList(botList, state, localTeam === 0 ? 1 : 0, activeId);
 
   if (state.mode === 'hotseat') {
     playerHeading.textContent = 'Team One';

@@ -168,7 +168,8 @@ function buildRiftLakes(step = 16): Rect[] {
   const b2 = +dx;
   const c2 = -(a2 * RIFT_X_RIGHT + b2 * RIFT_Y_TOP);
 
-  const denom = Math.hypot(a1, b1);
+  // sqrt rather than Math.hypot, so every browser builds the same walls (see math.ts).
+  const denom = Math.sqrt(a1 * a1 + b1 * b1);
   const D = (RIFT_CORRIDOR_WIDTH / 2) * denom;
 
   for (let y = RIFT_Y_TOP; y < RIFT_Y_BOTTOM; y += step) {
@@ -236,7 +237,7 @@ function diagonalWallStrip(
   const out: Rect[] = [];
   const vx = p2.x - p1.x;
   const vy = p2.y - p1.y;
-  const L = Math.hypot(vx, vy);
+  const L = Math.sqrt(vx * vx + vy * vy); // not Math.hypot (see math.ts)
   const ux = vx / L;
   const uy = vy / L;
   const nx = -uy * side;
