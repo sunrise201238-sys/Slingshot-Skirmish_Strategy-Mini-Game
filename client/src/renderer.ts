@@ -554,10 +554,10 @@ export class Renderer {
     ctx.strokeStyle = TABLETOP.waterGlint;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.globalAlpha = 0.24;
+    ctx.globalAlpha = 0.3;
     ctx.lineWidth = 1.5 * k;
     ctx.stroke(waves.faint);
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.48;
     ctx.lineWidth = 1.8 * k;
     ctx.stroke(waves.clear);
     ctx.restore();
@@ -1408,13 +1408,30 @@ function isIsolatedRect(rect: Rect, index: number, all: Rect[]): boolean {
   return true;
 }
 
+/** One drawing step of a wave, in wave units: x along the screen, y down it. */
+interface WaveStep {
+  op: 'M' | 'L' | 'Q' | 'C';
+  pts: number[];
+}
+
+/** A wave drawn from (0, 0) on its waterline, with how far it reaches. */
+interface WaveShape {
+  steps: WaveStep[];
+  length: number;
+  up: number;
+  below: number;
+}
+
+/** Bezier handle length for a quarter circle of radius 1. */
+const QUARTER_ARC = 0.5523;
+
 /**
- * Long, gentle "~" waves scattered over the water, laid out across the screen
- * so they stay level on the rotated board too. Each wave has its own length,
- * number of crests, height and starting direction, and its ends are lower than
- * its middle. Every wave lies wholly in the water: one that would reach the
- * shore slides along its row or gets shorter, and a lake the rows miss still
- * gets one wave.
+ * Stylised waves scattered over the water, laid out across the screen so they
+ * stay level on the rotated board too. Two kinds, after the user's sketch:
+ * crests that curl over, and sharp crests along a flat line, all rolling to
+ * the right. Each wave has its own size, number of crests and spacing, and
+ * every one lies wholly in the water: one that would reach the shore slides
+ * along its row or gets smaller, and a lake the rows miss still gets one.
  */
 function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { faint: Path2D; clear: Path2D } {
   const faint = new Path2D();
@@ -1424,34 +1441,126 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
     return { faint, clear };
   }
   // (u, v) run right and down the board as the player sees it.
-  const across = rotated ? map.height : map.width;
-  const down = rotated ? map.width : map.height;
+  const wide = rotated ? map.height : map.width;
+  const tall = rotated ? map.width : map.height;
   const toWorld = (u: number, v: number): Vector => (rotated ? { x: map.width - v, y: u } : { x: u, y: v });
   const inLake = (lake: Rect, p: Vector) =>
     p.x >= lake.x && p.x <= lake.x + lake.width && p.y >= lake.y && p.y <= lake.y + lake.height;
+  // Walls are drawn over the water, so a wave keeps clear of them too.
+  const nearWall = (p: Vector) =>
+    map.walls.some(
+      (wall) =>
+        p.x >= wall.x - 3 * k &&
+        p.x <= wall.x + wall.width + 3 * k &&
+        p.y >= wall.y - 3 * k &&
+        p.y <= wall.y + wall.height + 3 * k,
+    );
   const inWater = (u: number, v: number) => {
     const p = toWorld(u, v);
-    return lakes.some((lake) => inLake(lake, p));
+    return lakes.some((lake) => inLake(lake, p)) && !nearWall(p);
   };
   // An integer generator rather than Math.sin, so every browser lays out the same waves.
   const random = seededRandom(`${map.id}|${rotated ? 'portrait' : 'landscape'}`);
   const margin = 5 * k;
-  const maxLift = 2.4 * k;
-  const band = maxLift + margin;
-  const minLength = 16 * k;
   const probe = 2 * k;
   // The table frame covers the board's outer edge (see drawTableFrame): shore too.
   const frame = 11 * k;
-  const placed: { u: number; v: number; length: number }[] = [];
+  const placed: { u0: number; u1: number; v0: number; v1: number }[] = [];
 
-  // How far the water runs left and right of (u, v), up to `reach`, with room
-  // above and below for a wave.
-  const openWater = (u: number, v: number, reach: number): [number, number] | null => {
-    if (v - band < frame || v + band > down - frame) {
+  // A crest that rises from the water and curls over to the right, rolling
+  // back in on itself.
+  const curlWave = (crests: number, size: number): WaveShape => {
+    const lead = size * (0.6 + random() * 0.9);
+    const steps: WaveStep[] = [
+      { op: 'M', pts: [0, 0] },
+      { op: 'L', pts: [lead, 0] },
+    ];
+    let x = lead;
+    let up = 0;
+    let end = lead;
+    for (let i = 0; i < crests; i += 1) {
+      const h = size * (i === 0 ? 1 : 0.65 + random() * 0.45);
+      const back = h * (1.3 + random() * 0.5);
+      // The curl is a spiral of three quarter turns, each tighter than the last.
+      const r = h * (0.44 + random() * 0.06);
+      const r2 = r * 0.6;
+      const r3 = r2 * 0.6;
+      const top = x + back;
+      const innerY = -h + 2 * r - r2;
+      const tipX = top - r2 + r3;
+      const q = QUARTER_ARC;
+      if (i > 0) {
+        steps.push({ op: 'M', pts: [x, 0] });
+      }
+      steps.push(
+        // The back leaves the water flat and meets the crest level.
+        { op: 'C', pts: [x + back * 0.5, 0, x + back * 0.55, -h, top, -h] },
+        // Over the crest, down its front and back under it...
+        { op: 'C', pts: [top + r * q, -h, top + r, -h + r - r * q, top + r, -h + r] },
+        { op: 'C', pts: [top + r, -h + r + r * q, top + r * q, -h + 2 * r, top, -h + 2 * r] },
+        // ...curling up and in.
+        { op: 'C', pts: [top - r2 * q, innerY + r2, top - r2, innerY + r2 * q, top - r2, innerY] },
+        { op: 'C', pts: [top - r2, innerY - r3 * q, tipX - r3 * q, innerY - r3, tipX, innerY - r3] },
+      );
+      up = Math.max(up, h);
+      end = top + r;
+      x = top + r * 0.5;
+    }
+    if (random() < 0.5) {
+      const tail = size * (0.5 + random() * 0.7);
+      steps.push({ op: 'M', pts: [x, 0] }, { op: 'L', pts: [end + tail, 0] });
+      end += tail;
+    }
+    return { steps, length: end, up, below: 0 };
+  };
+
+  // Sharp crests leaning right along a flat line, with a little drop at the end.
+  const finWave = (crests: number, size: number): WaveShape => {
+    let x = size * (0.6 + random() * 0.8);
+    const steps: WaveStep[] = [
+      { op: 'M', pts: [0, 0] },
+      { op: 'L', pts: [x, 0] },
+    ];
+    let up = 0;
+    let below = 0;
+    for (let i = 0; i < crests; i += 1) {
+      const h = size * (i === 0 ? 1 : 0.5 + random() * 0.35);
+      const w = h * (1.6 + random() * 0.9);
+      const flat = size * (0.3 + random() * 0.7);
+      steps.push(
+        // The back rises slowly, then steeply to the crest...
+        { op: 'C', pts: [x + w * 0.5, 0, x + w * 0.85, -h * 0.35, x + w, -h] },
+        // ...whose front drops straight back, a touch undercut.
+        { op: 'Q', pts: [x + w + h * 0.08, -h * 0.5, x + w - h * 0.04, 0] },
+        { op: 'L', pts: [x + w - h * 0.04 + flat, 0] },
+      );
+      up = Math.max(up, h);
+      x += w - h * 0.04 + flat;
+    }
+    if (random() < 0.6) {
+      const drop = size * 0.4;
+      steps.push({ op: 'Q', pts: [x + drop * 0.8, 0, x + drop, drop * 0.6] });
+      x += drop;
+      below = drop * 0.6;
+    }
+    return { steps, length: x, up, below };
+  };
+
+  // How far the water runs left and right of u along the waterline v, up to
+  // `reach`, with room for a wave reaching `up` above it and `below` under it.
+  const openWater = (u: number, v: number, reach: number, up: number, below: number): [number, number] | null => {
+    const top = v - up - margin;
+    const bottom = v + below + margin;
+    if (top < frame || bottom > tall - frame) {
       return null;
     }
     const open = (x: number) =>
-      x >= frame && x <= across - frame && inWater(x, v - band) && inWater(x, v) && inWater(x, v + band);
+      x >= frame &&
+      x <= wide - frame &&
+      inWater(x, top) &&
+      inWater(x, (top + v) / 2) &&
+      inWater(x, v) &&
+      inWater(x, bottom);
     if (!open(u)) {
       return null;
     }
@@ -1466,68 +1575,65 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
     return [left, right];
   };
 
-  const traceWave = (path: Path2D, cu: number, cv: number, length: number) => {
-    const crests = Math.max(1, Math.min(3, Math.round(length / ((15 + random() * 8) * k))));
-    const halves: number[] = [];
-    let total = 0;
-    for (let i = 0; i < crests * 2; i += 1) {
-      const share = 0.8 + random() * 0.4;
-      halves.push(share);
-      total += share;
-    }
-    const lift = (1.2 + random() * 1.2) * k;
-    let side = random() < 0.5 ? -1 : 1;
-    let u = cu - length / 2;
-    const start = toWorld(u, cv);
-    path.moveTo(start.x, start.y);
-    for (const share of halves) {
-      const width = (share / total) * length;
-      // Lower toward the ends. A quadratic's control point sits twice as far
-      // out as the curve's peak.
-      const along = (u + width / 2 - (cu - length / 2)) / length;
-      const height = lift * (0.35 + 0.65 * Math.sin(Math.PI * along));
-      const control = toWorld(u + width / 2, cv + side * height * 2);
-      const end = toWorld(u + width, cv);
-      path.quadraticCurveTo(control.x, control.y, end.x, end.y);
-      u += width;
-      side = -side;
+  const emit = (path: Path2D, shape: WaveShape, u0: number, v: number) => {
+    for (const step of shape.steps) {
+      const p: Vector[] = [];
+      for (let i = 0; i < step.pts.length; i += 2) {
+        p.push(toWorld(u0 + step.pts[i], v + step.pts[i + 1]));
+      }
+      if (step.op === 'M') {
+        path.moveTo(p[0].x, p[0].y);
+      } else if (step.op === 'L') {
+        path.lineTo(p[0].x, p[0].y);
+      } else if (step.op === 'Q') {
+        path.quadraticCurveTo(p[0].x, p[0].y, p[1].x, p[1].y);
+      } else {
+        path.bezierCurveTo(p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y);
+      }
     }
   };
 
-  const place = (u: number, v: number, wanted: number) => {
-    const water = openWater(u, v, wanted + margin);
-    if (!water) {
-      return;
+  const place = (u: number, v: number, size: number) => {
+    let shape = random() < 0.5 ? curlWave(random() < 0.65 ? 1 : 2, size) : finWave(1 + Math.floor(random() * 3), size);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const water = openWater(u, v, shape.length + margin, shape.up, shape.below);
+      if (water && water[1] - water[0] - 2 * margin >= shape.length) {
+        const lo = water[0] + margin;
+        const hi = water[1] - margin - shape.length;
+        const u0 = Math.min(Math.max(u - shape.length / 2, lo), hi);
+        const box = { u0, u1: u0 + shape.length, v0: v - shape.up, v1: v + shape.below };
+        // Leave the water behind the status text (see drawStatus) plain.
+        const behindStatus = box.v0 < 66 * k && box.u0 < wide / 2 + 170 * k && box.u1 > wide / 2 - 170 * k;
+        const crowded = placed.some(
+          (other) =>
+            box.u0 < other.u1 + 10 * k &&
+            other.u0 < box.u1 + 10 * k &&
+            box.v0 < other.v1 + 8 * k &&
+            other.v0 < box.v1 + 8 * k,
+        );
+        if (!crowded && !behindStatus) {
+          placed.push(box);
+          emit(random() < 0.5 ? faint : clear, shape, u0, v);
+        }
+        return;
+      }
+      // No room here: try once more with a single, smaller crest.
+      shape = random() < 0.5 ? curlWave(1, size * 0.75) : finWave(1, size * 0.75);
     }
-    const length = Math.min(wanted, water[1] - water[0] - 2 * margin);
-    if (length < minLength) {
-      return;
-    }
-    const lo = water[0] + margin + length / 2;
-    const hi = water[1] - margin - length / 2;
-    const cu = Math.min(Math.max(u, lo), hi);
-    const crowded = placed.some(
-      (other) => Math.abs(other.v - v) < 12 * k && Math.abs(other.u - cu) < (other.length + length) / 2 + 10 * k,
-    );
-    if (crowded) {
-      return;
-    }
-    placed.push({ u: cu, v, length });
-    traceWave(random() < 0.5 ? faint : clear, cu, v, length);
   };
 
-  const stepAcross = 140 * k;
-  const stepDown = 50 * k;
+  const stepAcross = 160 * k;
+  const stepDown = 62 * k;
   let row = 0;
-  for (let v = stepDown * 0.6; v < down; v += stepDown, row += 1) {
+  for (let v = stepDown * 0.65; v < tall; v += stepDown, row += 1) {
     const shift = row % 2 === 0 ? 0 : stepAcross / 2;
-    for (let u = shift; u < across + stepAcross / 2; u += stepAcross) {
+    for (let u = shift; u < wide + stepAcross / 2; u += stepAcross) {
       const skip = random() < 0.25;
       const cu = u + (random() - 0.5) * stepAcross * 0.45;
       const cv = v + (random() - 0.5) * stepDown * 0.35;
-      const wanted = (26 + random() * 32) * k;
+      const size = (7 + random() * 4) * k;
       if (!skip) {
-        place(cu, cv, wanted);
+        place(cu, cv, size);
       }
     }
   }
@@ -1537,16 +1643,17 @@ function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): { fain
     if (!isIsolatedRect(lake, index, lakes)) {
       return;
     }
-    if (placed.some((wave) => inLake(lake, toWorld(wave.u, wave.v)))) {
+    if (placed.some((wave) => inLake(lake, toWorld((wave.u0 + wave.u1) / 2, wave.v1)))) {
       return;
     }
+    const size = (6 + random() * 3) * k;
     const cx = lake.x + lake.width * (0.4 + random() * 0.2);
-    const cy = lake.y + lake.height * (0.35 + random() * 0.3);
-    const wanted = (22 + random() * 20) * k;
+    const cy = lake.y + lake.height * (0.4 + random() * 0.2);
+    // The waterline sits a little below the point, so the crest centres on it.
     if (rotated) {
-      place(cy, map.width - cx, wanted);
+      place(cy, map.width - cx + size * 0.4, size);
     } else {
-      place(cx, cy, wanted);
+      place(cx, cy + size * 0.4, size);
     }
   });
   return { faint, clear };
