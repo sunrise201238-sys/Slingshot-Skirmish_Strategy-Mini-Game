@@ -4,7 +4,11 @@ on:
   push:
     branches:
       - main
+      # Release branches (V_1.2.6_Revamp, V_1.2.7_Visual, ...). The default
+      # branch is always one of these.
+      - 'V_*'
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -24,7 +28,19 @@ jobs:
         run: npm config set registry https://registry.npmjs.org/
 
       - name: Install dependencies
-        run: npm install --workspaces --no-audit --no-fund
+        id: install
+        run: npm ci --no-audit --no-fund
 
+      # Each check runs even if an earlier one failed, so a single run reports
+      # every problem. Any failing step still fails the job.
       - name: Build all workspaces
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build
+
+      - name: Type-check client
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
