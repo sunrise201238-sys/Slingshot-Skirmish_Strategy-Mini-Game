@@ -964,8 +964,10 @@ footer {
   margin: 0;
 }
 
-/* The header's row needs about 935px since the restyle; stack it below that. */
-@media (max-width: 960px) {
+/* The header's row needs up to about 935px since the restyle ("Start New
+   Match"); stack it below 940px. In em, like the header's rem sizes, so a
+   larger browser font size moves the breakpoint along with them. */
+@media (max-width: 58.75em) {
   #app {
     padding: 1.25rem;
     padding-top: calc(1.25rem + var(--safe-top));

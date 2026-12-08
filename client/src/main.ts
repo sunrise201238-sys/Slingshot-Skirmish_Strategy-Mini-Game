@@ -135,16 +135,25 @@ const prefersPseudoFullscreen = (() => {
 // An iOS home-screen app draws under the status bar (black-translucent), and
 // WebKit reports no safe-area inset there unless the page uses
 // viewport-fit=cover. Tell the CSS how tall the status bar is, for --safe-top:
-// on an iPhone about 50px, down to the Dynamic Island's lower edge, on the
-// tall ones with a notch or island and 20px on the others, in portrait only
-// (landscape hides it); on an iPad 24px either way.
-if ((navigator as Navigator & { standalone?: boolean }).standalone === true) {
+// on an iPhone with a notch or Dynamic Island about 50px, down to the island's
+// lower edge, and 20px on the others, in portrait only (landscape hides it);
+// on an iPad 24px either way. A Safari web app on a Mac is standalone too, but
+// has no status bar over it.
+{
   const userAgent = navigator.userAgent ?? '';
   const isiPad = /iPad/i.test(userAgent) || (userAgent.includes('Macintosh') && (navigator.maxTouchPoints ?? 0) > 1);
-  const tallPhone = Math.max(window.screen?.width ?? 0, window.screen?.height ?? 0) >= 780;
-  const root = document.documentElement.style;
-  root.setProperty('--ios-status-bar-portrait', isiPad ? '24px' : tallPhone ? '50px' : '20px');
-  root.setProperty('--ios-status-bar-landscape', isiPad ? '24px' : '0px');
+  const isiPhone = /iPhone|iPod/i.test(userAgent);
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (standalone && (isiPhone || isiPad)) {
+    // Every iPhone with a notch or island has a 19.5:9 screen (about 2.17:1),
+    // Display Zoom included; the others are 16:9.
+    const shortSide = Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0);
+    const longSide = Math.max(window.screen?.width ?? 0, window.screen?.height ?? 0);
+    const notched = shortSide > 0 && longSide / shortSide > 2;
+    const root = document.documentElement.style;
+    root.setProperty('--ios-status-bar-portrait', isiPad ? '24px' : notched ? '50px' : '20px');
+    root.setProperty('--ios-status-bar-landscape', isiPad ? '24px' : '0px');
+  }
 }
 
 // Reads --safe-top in px, through an invisible element that is that tall.

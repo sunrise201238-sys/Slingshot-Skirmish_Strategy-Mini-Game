@@ -782,21 +782,24 @@ export class Renderer {
     return false;
   }
 
-  /** A burning patch: a wash of the owner's colour inside a ring chalked in it. */
+  /**
+   * Burning patches: a wash of the owner's colour inside a ring chalked in it.
+   * Every wash goes down before any ring, so a newer zone never paints over an
+   * older zone's ring.
+   */
   private drawZones(state: GameState): void {
     const { ctx } = this;
-    const zones = state.activeZones;
+    const zones = state.activeZones.filter(
+      (zone) =>
+        !this.fogState ||
+        zone.ownerTeam === this.fogState.friendlyTeam ||
+        this.isCircleVisible({ x: zone.x, y: zone.y }, zone.radius * 0.6)
+    );
+    const strengthOf = (zone: (typeof zones)[number]) => Math.min(1, Math.max(0.35, zone.strength));
+    ctx.save();
     for (const zone of zones) {
-      if (this.fogState) {
-        const isFriendlyZone = zone.ownerTeam === this.fogState.friendlyTeam;
-        if (!isFriendlyZone && !this.isCircleVisible({ x: zone.x, y: zone.y }, zone.radius * 0.6)) {
-          continue;
-        }
-      }
-      const strength = Math.min(1, Math.max(0.35, zone.strength));
-      const color = TEAM_COLORS[zone.ownerTeam] ?? TEAM_COLORS[0];
-      ctx.save();
-      ctx.fillStyle = color;
+      const strength = strengthOf(zone);
+      ctx.fillStyle = TEAM_COLORS[zone.ownerTeam] ?? TEAM_COLORS[0];
       ctx.globalAlpha = 0.2 * strength;
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
@@ -805,20 +808,30 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius * 0.63, 0, Math.PI * 2);
       ctx.fill();
+    }
 
-      // The ring is chalked in the owner's colour and stays clear at every
-      // strength: a zone only hurts the owner's enemies, so whose it is must
-      // read on its last turn too, when the wash has nearly faded.
-      ctx.globalAlpha = 0.55 + 0.4 * strength;
-      ctx.strokeStyle = TEAM_CHALK[zone.ownerTeam] ?? TEAM_CHALK[0];
-      ctx.lineWidth = 2.5;
-      ctx.lineCap = 'round';
-      ctx.setLineDash([3, 7]);
+    // The ring is chalked in the owner's colour and stays clear at every
+    // strength: a zone only hurts the owner's enemies, so whose it is must
+    // read on its last turn too, when the wash has nearly faded. A dark edge
+    // under the dashes keeps them clear on light oak and on blue water, and
+    // they stay at least 1.5 CSS px wide however small the board is drawn.
+    const width = Math.max(2.5, 1.5 / (this.baseScale * this.zoom));
+    ctx.lineCap = 'round';
+    ctx.setLineDash([width * 1.2, width * 2.8]);
+    for (const zone of zones) {
+      const alpha = 0.55 + 0.4 * strengthOf(zone);
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.3 * alpha;
+      ctx.strokeStyle = TABLETOP.hpTrack;
+      ctx.lineWidth = width * 1.45;
       ctx.stroke();
-      ctx.restore();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = TEAM_CHALK[zone.ownerTeam] ?? TEAM_CHALK[0];
+      ctx.lineWidth = width;
+      ctx.stroke();
     }
+    ctx.restore();
   }
 
   /** Draws the pieces that can be seen and returns them, for drawUnitMarks(). */
