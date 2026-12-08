@@ -8,6 +8,7 @@
     "build": "vite build && node scripts/inject-sw-precache.mjs",
     "preview": "vite preview",
     "lint": "eslint src --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,html}\""
   },
   "dependencies": {

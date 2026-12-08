@@ -1934,7 +1934,7 @@ function updateUi(state: GameState): void {
 
   let phaseText = '';
   if (state.mode === 'online') {
-    const lockMap = ['connecting', 'queued', 'matched'] as const;
+    const lockMap: readonly OnlineStatus[] = ['connecting', 'queued', 'matched'];
     mapSelect.disabled = lockMap.includes(onlineStatus);
     restartButton.textContent =
       onlineStatus === 'queued' || onlineStatus === 'connecting'
