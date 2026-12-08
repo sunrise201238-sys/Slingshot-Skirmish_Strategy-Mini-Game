@@ -4,9 +4,10 @@ on:
   push:
     branches:
       - main
-      # Release branches (V_1.2.6_Revamp, V_1.2.7_Visual, ...). The default
-      # branch is always one of these.
+      # Release branches (V_1.2.6_Revamp, V_1.2.7_Visual, ...).
       - 'V_*'
+      # The working branch, where updates now land.
+      - claude/vigilant-thompson-pp6bon
   pull_request:
   workflow_dispatch:
 
