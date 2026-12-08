@@ -447,15 +447,36 @@ const fullscreenDocument = document as Document & {
 };
 
 // The board's fullscreen is always the pseudo-fullscreen layout: the stage
-// fixed over the page. Where the browser offers native fullscreen (desktop,
-// Android phones), the whole page goes fullscreen with it, which hides the
-// browser's toolbars. The page and not the stage, because a native fullscreen
+// fixed over the page. On desktops and Android phones the whole page also
+// goes into native fullscreen, which hides the browser's toolbars; not on
+// iPads and other large touch screens, which keep to the layout alone
+// (prefersPseudoFullscreen), nor on iPhone, whose Safari has no fullscreen
+// for the page. The page and not the stage, because a native fullscreen
 // element is drawn in the top layer, above everything outside it, and the
 // Exit pill (.board-controls) sits beside the stage, not in it.
 let pseudoFullscreenActive = false;
-// Whether the page was in native fullscreen at the last fullscreenchange, so
-// that the browser leaving it (Esc, the back gesture) can be told apart.
+// Whether the page has gone into native fullscreen and not fully left it yet,
+// so that the browser leaving it (Esc, the back gesture) can be told apart.
+// Something else (devtools, an extension) can put one of the page's elements
+// in fullscreen above it for a while: the page is still in fullscreen beneath,
+// and the board stays laid out for when the page is back on top.
 let nativeFullscreenSeen = false;
+// How many of the board's requests for native fullscreen the browser hasn't
+// answered yet, and whether the board has left fullscreen since the last one
+// (Exit, Escape): native fullscreen is then left again as soon as it starts.
+// Native fullscreen that something else starts (an extension, devtools) is
+// left alone. Asking again while a request is pending (quick Fullscreen,
+// Exit, Fullscreen) can be refused while the first one goes on, so a refusal
+// only ends the wait once no other request is pending.
+let nativeRequestsPending = 0;
+let nativeRequestCancelled = false;
+// Whether the page is leaving native fullscreen that the board no longer
+// wanted: asked and waiting on the browser, or left and waiting for the
+// fullscreenchange. Fullscreen pressed before then lays the board out alone,
+// as after a refusal, and native fullscreen ending doesn't take it back out.
+// The browser leaving at the same moment (Esc, the back gesture) can't be
+// told apart, so the board then stays laid out until Exit or Escape.
+let nativeExitByPage: 'none' | 'asked' | 'left' = 'none';
 // Counts Fullscreen and Exit presses, so an exit still waiting on the browser
 // can tell that the player has pressed Fullscreen again since.
 let fullscreenPresses = 0;
@@ -477,8 +498,9 @@ const getFullscreenElement = (): Element | null =>
 
 const isNativeFullscreen = (): boolean => getFullscreenElement() === document.documentElement;
 
-// Not on iPhone, where Safari has no fullscreen for the page, and not in a
-// frame that doesn't allow it (asking there only logs errors).
+// Not where the layout alone is preferred, not on iPhone, where Safari has no
+// fullscreen for the page, and not in a frame that doesn't allow it (asking
+// there only logs errors).
 const canRequestNativeFullscreen = (): boolean => {
   if (prefersPseudoFullscreen) {
     return false;
@@ -570,6 +592,9 @@ const exitPseudoFullscreen = () => {
     return;
   }
   pseudoFullscreenActive = false;
+  if (nativeRequestsPending > 0 && !isNativeFullscreen()) {
+    nativeRequestCancelled = true;
+  }
   boardStage.classList.remove('board-stage--pseudo-fullscreen');
   applyFullscreenSideEffects();
   const scroll = scrollBeforeFullscreen;
@@ -579,20 +604,35 @@ const exitPseudoFullscreen = () => {
   }
 };
 
+// A refusal needs nothing more: the layout alone still fills the window, as
+// it does on iPhone. Once no request is pending, the board's Exit is
+// forgotten too, so that native fullscreen that something else starts later
+// isn't left again.
+const nativeRequestRefused = () => {
+  nativeRequestsPending = Math.max(0, nativeRequestsPending - 1);
+  if (nativeRequestsPending === 0) {
+    nativeRequestCancelled = false;
+  }
+};
+
 const requestNativeFullscreen = async (): Promise<void> => {
   const root = document.documentElement as FullscreenRoot;
-  try {
-    if (typeof root.requestFullscreen === 'function') {
+  nativeRequestsPending += 1;
+  nativeRequestCancelled = false;
+  if (typeof root.requestFullscreen === 'function') {
+    try {
       await root.requestFullscreen();
-      return;
+    } catch (error) {
+      nativeRequestRefused();
     }
-  } catch (error) {
-    // try the prefixed call below
+    return;
   }
+  // Safari before 16.4: the call returns nothing, and the browser answers
+  // with webkitfullscreenchange or webkitfullscreenerror.
   try {
     await root.webkitRequestFullscreen?.();
   } catch (error) {
-    // Refused: the layout alone still fills the window, as it does on iPhone.
+    nativeRequestRefused();
   }
 };
 
@@ -646,19 +686,45 @@ const exitBoardFullscreen = async (): Promise<void> => {
   exitPseudoFullscreen();
 };
 
+// The board left fullscreen while the browser was still going there.
+const leaveUnwantedNativeFullscreen = async (): Promise<void> => {
+  nativeExitByPage = 'asked';
+  await exitNativeFullscreen();
+  if (nativeExitByPage !== 'asked') {
+    return;
+  }
+  if (!isNativeFullscreen()) {
+    nativeExitByPage = 'left';
+  } else if (typeof document.exitFullscreen === 'function') {
+    // Refused: the page is still in fullscreen and isn't leaving after all.
+    // (The prefixed call returns before the browser has left.)
+    nativeExitByPage = 'none';
+  }
+};
+
 const handleFullscreenChange = (_event?: Event) => {
-  const native = isNativeFullscreen();
-  const browserLeft = nativeFullscreenSeen && !native;
-  nativeFullscreenSeen = native;
-  if (browserLeft && pseudoFullscreenActive) {
+  const element = getFullscreenElement();
+  const native = element === document.documentElement;
+  const browserLeft = nativeFullscreenSeen && element === null;
+  const pageLeft = browserLeft && nativeExitByPage !== 'none';
+  nativeFullscreenSeen = native || (nativeFullscreenSeen && element !== null);
+  if (element === null || (native && nativeExitByPage === 'left')) {
+    // Left, or already back in fullscreen by the time the change is seen.
+    nativeExitByPage = 'none';
+  }
+  if (browserLeft && pseudoFullscreenActive && !pageLeft) {
     // Native fullscreen ended, from the Exit pill or from the browser (Esc,
     // the back gesture, its own exit button): the board leaves with it.
     exitPseudoFullscreen();
     return;
   }
-  if (native && !pseudoFullscreenActive) {
-    // Exit was pressed while the browser was still going fullscreen.
-    void exitNativeFullscreen();
+  if (native) {
+    const cancelled = nativeRequestCancelled && !pseudoFullscreenActive;
+    nativeRequestsPending = 0;
+    nativeRequestCancelled = false;
+    if (cancelled) {
+      void leaveUnwantedNativeFullscreen();
+    }
   }
   applyFullscreenSideEffects();
 };
@@ -1176,10 +1242,23 @@ updateZoomUi();
 updateFullscreenUi();
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange as EventListener);
+document.addEventListener('webkitfullscreenerror', () => {
+  // Only where requestNativeFullscreen used the prefixed call.
+  if (typeof document.documentElement.requestFullscreen !== 'function') {
+    nativeRequestRefused();
+  }
+});
 // A refused native request needs nothing: the board is already laid out
-// fullscreen by then. In native fullscreen the browser handles Escape itself.
+// fullscreen by then. In native fullscreen Escape is the browser's, and the
+// board leaves when the browser does. While the page is leaving native
+// fullscreen itself, the browser leaving can't be told from that, so an
+// Escape that still reaches the page takes the board out at once.
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && pseudoFullscreenActive && !isNativeFullscreen()) {
+  if (
+    event.key === 'Escape' &&
+    pseudoFullscreenActive &&
+    (!isNativeFullscreen() || nativeExitByPage !== 'none')
+  ) {
     exitPseudoFullscreen();
   }
 });

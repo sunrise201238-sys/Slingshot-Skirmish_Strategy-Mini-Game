@@ -357,9 +357,9 @@ main > * {
   touch-action: none;
 }
 
-/* The fullscreen board, on every device. Where the browser has native
-   fullscreen, main.ts puts the whole page in it as well, never the stage, so
-   the Exit pill outside the stage stays on screen. */
+/* The fullscreen board, on every device. Where main.ts also asks for native
+   fullscreen (desktops, Android phones), it asks for the whole page, never
+   the stage, so the Exit pill outside the stage stays on screen. */
 #board-stage.board-stage--pseudo-fullscreen {
   position: fixed;
   inset: 0;
