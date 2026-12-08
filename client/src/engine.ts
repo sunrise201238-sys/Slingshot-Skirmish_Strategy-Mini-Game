@@ -286,7 +286,10 @@ export class GameEngine {
     const otherTeam: TeamId = this.getOpponentTeam(actingTeam);
     this.state.activeTeam = otherTeam;
 
-    if (this.state.activeTeam === this.playerTeam) {
+    // A round is one turn from each team, so it advances when control returns to
+    // Team One. It must not depend on the local player's team: both online
+    // clients have to agree on it.
+    if (this.state.activeTeam === PLAYER_TEAM) {
       this.state.round += 1;
     }
 
