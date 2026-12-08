@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NODE_VERSION="${NODE_VERSION:-20.11.1}"
+NODE_VERSION="${NODE_VERSION:-20.20.2}"
 INSTALL_DIR="${RENDER_NODE_DIR:-$PWD/.render-node}"
 NODE_BIN_DIR="$INSTALL_DIR/bin"
 
