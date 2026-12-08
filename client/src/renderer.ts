@@ -112,6 +112,9 @@ export class Renderer {
   private loupeCanvas: HTMLCanvasElement | null = null;
   private loupeCtx: CanvasRenderingContext2D | null = null;
   private feltPattern: CanvasPattern | null | undefined;
+  private boardCanvas: HTMLCanvasElement | null = null;
+  private boardCtx: CanvasRenderingContext2D | null = null;
+  private boardKey = '';
   private boardGeometry: BoardGeometry | null = null;
   private lakeWaves: LakeWaves | null = null;
   private projectileTrails = new Map<string, ProjectileTrail>();
@@ -370,10 +373,7 @@ export class Renderer {
     try {
       this.fogState = this.shouldUseFog(state) ? this.buildFogState(state) : null;
       this.prepareFrame();
-      this.drawArena();
-      this.drawLakes();
-      this.drawWalls();
-      this.drawTableFrame();
+      this.drawBoard();
       this.drawZones(state);
       this.drawGraves(state.graves);
       this.drawUnits(state);
@@ -414,14 +414,56 @@ export class Renderer {
     this.applyTransform();
   }
 
+  /**
+   * The table under the pieces (felt, chalk marks, water, walls and frame). It
+   * looks the same from frame to frame, so it is drawn once into a canvas the
+   * size of this one and copied in each frame: filling the felt's nap across
+   * the whole board every frame was the slowest part of a frame on phones. It
+   * is drawn again when the map, the board's turn, the canvas size or the
+   * camera change.
+   */
+  private drawBoard(): void {
+    const { canvas, ctx } = this;
+    const scale = this.baseScale * this.zoom * this.dpr;
+    const key = [this.map.id, this.boardRotated, canvas.width, canvas.height, scale, this.offset.x, this.offset.y].join();
+    if (!this.boardCanvas) {
+      this.boardCanvas = document.createElement('canvas');
+      this.boardCtx = this.boardCanvas.getContext('2d');
+    }
+    const board = this.boardCanvas;
+    const boardCtx = this.boardCtx;
+    if (!boardCtx) {
+      this.drawBoardLayers(ctx);
+      return;
+    }
+    if (key !== this.boardKey) {
+      // Resizing also clears it and resets its state.
+      board.width = canvas.width;
+      board.height = canvas.height;
+      boardCtx.setTransform(scale, 0, 0, scale, -this.offset.x * scale, -this.offset.y * scale);
+      this.drawBoardLayers(boardCtx);
+      this.boardKey = key;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(board, 0, 0);
+    ctx.restore();
+  }
+
+  private drawBoardLayers(ctx: CanvasRenderingContext2D): void {
+    this.drawArena(ctx);
+    this.drawLakes(ctx);
+    this.drawWalls(ctx);
+    this.drawTableFrame(ctx);
+  }
+
   /** Felt with a fine nap, and chalk halfway marks. */
-  private drawArena(): void {
+  private drawArena(ctx: CanvasRenderingContext2D): void {
     const { width, height } = this.map;
-    const { ctx } = this;
     const k = this.decorScale();
     ctx.fillStyle = TABLETOP.felt;
     ctx.fillRect(0, 0, width, height);
-    const nap = this.getFeltPattern();
+    const nap = this.getFeltPattern(ctx);
     if (nap) {
       ctx.fillStyle = nap;
       ctx.fillRect(0, 0, width, height);
@@ -448,7 +490,7 @@ export class Renderer {
    * A tile of felt nap. Drawn at four times the density and scaled back down
    * where the browser can, so the nap stays crisp on high-density screens.
    */
-  private getFeltPattern(): CanvasPattern | null {
+  private getFeltPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
     if (this.feltPattern !== undefined) {
       return this.feltPattern;
     }
@@ -476,7 +518,7 @@ export class Renderer {
     tileCtx.beginPath();
     tileCtx.arc(5, 5.2, 0.7, 0, Math.PI * 2);
     tileCtx.fill();
-    const pattern = this.ctx.createPattern(tile, 'repeat');
+    const pattern = ctx.createPattern(tile, 'repeat');
     if (pattern && canScale) {
       pattern.setTransform(new DOMMatrix([1 / density, 0, 0, 1 / density, 0, 0]));
     }
@@ -526,11 +568,10 @@ export class Renderer {
   }
 
   /** Water with a dark rim and little waves. Lakes stay hazards exactly where they always were. */
-  private drawLakes(): void {
+  private drawLakes(ctx: CanvasRenderingContext2D): void {
     if (!this.map.lakes.length) {
       return;
     }
-    const { ctx } = this;
     const k = this.decorScale();
     const { lakes } = this.getBoardGeometry();
     ctx.save();
@@ -564,11 +605,10 @@ export class Renderer {
   }
 
   /** Oak blocks with a shadow and grain. */
-  private drawWalls(): void {
+  private drawWalls(ctx: CanvasRenderingContext2D): void {
     if (!this.map.walls.length) {
       return;
     }
-    const { ctx } = this;
     const k = this.decorScale();
     const { walls, wallGrain } = this.getBoardGeometry();
     ctx.save();
@@ -598,9 +638,8 @@ export class Renderer {
    * The wooden frame round the table. Pieces may stand on its inner edge (they
    * can reach the map's edge), so it is drawn under them.
    */
-  private drawTableFrame(): void {
+  private drawTableFrame(ctx: CanvasRenderingContext2D): void {
     const { width, height } = this.map;
-    const { ctx } = this;
     const k = this.decorScale();
     const band = 10 * k;
     ctx.save();
