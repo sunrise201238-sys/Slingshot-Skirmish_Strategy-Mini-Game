@@ -782,7 +782,7 @@ export class Renderer {
     return false;
   }
 
-  /** A burning patch: a wash of the owner's colour, a chalk ring and a few embers. */
+  /** A burning patch: a wash of the owner's colour inside a ring chalked in it. */
   private drawZones(state: GameState): void {
     const { ctx } = this;
     const zones = state.activeZones;
@@ -817,25 +817,6 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
-
-      const random = seededRandom(zone.id);
-      ctx.globalAlpha = 0.8 * strength;
-      ctx.fillStyle = TABLETOP.ember;
-      const embers = 5 + Math.round(zone.radius / 60);
-      for (let i = 0; i < embers; i += 1) {
-        const angle = random() * Math.PI * 2;
-        const reach = Math.sqrt(random()) * zone.radius * 0.8;
-        ctx.beginPath();
-        ctx.arc(
-          zone.x + Math.cos(angle) * reach,
-          zone.y + Math.sin(angle) * reach,
-          1.4 + random() * 0.9,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-      }
       ctx.restore();
     }
   }
@@ -1967,7 +1948,7 @@ function noise(n: number): number {
   return s - Math.floor(s);
 }
 
-/** A small seeded generator, so a zone keeps the same embers from frame to frame. */
+/** A small seeded generator, so decoration comes out the same every time it is drawn. */
 function seededRandom(key: string): () => number {
   let state = 2166136261;
   for (let i = 0; i < key.length; i += 1) {

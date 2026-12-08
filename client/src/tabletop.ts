@@ -31,7 +31,6 @@ export const TABLETOP = {
   goldInk: '#7a4d0b',
   flame: '#f5a524',
   flameCore: '#ffe9a8',
-  ember: '#f6c84c',
   dartShaft: '#7a5230',
   hpTrack: '#1a120c',
   stone: '#7d7468',
