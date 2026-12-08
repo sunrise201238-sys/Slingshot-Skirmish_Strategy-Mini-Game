@@ -3,6 +3,7 @@ import { GameEngine } from './engine';
 import { OnlineMatchClient } from './online';
 import { registerOfflineSupport } from './pwa';
 import { Renderer } from './renderer';
+import { createTokenSvg } from './tabletop';
 import type { OnlineStatus } from '@slingshot/shared';
 import type { GameMode, GameState, MapDefinition, TeamId, UnitState, Vector } from './types';
 
@@ -13,6 +14,9 @@ const roundLabel = document.getElementById('round-label') as HTMLSpanElement;
 const phaseLabel = document.getElementById('phase-label') as HTMLSpanElement;
 const playerList = document.getElementById('player-units') as HTMLUListElement;
 const botList = document.getElementById('bot-units') as HTMLUListElement;
+// The squad lists are rebuilt on every state change, so each piece's token icon
+// is made once and moved into the new list item (see getUnitTokenIcon).
+const unitTokenIcons = new Map<string, SVGSVGElement>();
 const modeButtons = Array.from(
   document.querySelectorAll<HTMLButtonElement>('[data-mode]')
 );
@@ -2061,6 +2065,16 @@ function updateUi(state: GameState): void {
   updateFireControlUi();
 }
 
+function getUnitTokenIcon(unit: UnitState, team: TeamId): SVGSVGElement {
+  const key = `${unit.id}|${unit.def.id}|${team}`;
+  let icon = unitTokenIcons.get(key);
+  if (!icon) {
+    icon = createTokenSvg(unit.def.id, team);
+    unitTokenIcons.set(key, icon);
+  }
+  return icon;
+}
+
 function updateUnitList(container: HTMLUListElement, state: GameState, team: TeamId, activeId: string | null) {
   const entries = state.units
     .filter((unit) => unit.team === team)
@@ -2070,6 +2084,8 @@ function updateUnitList(container: HTMLUListElement, state: GameState, team: Tea
       if (unit.id === activeId && state.activeTeam === team && state.phase !== 'ended') {
         li.classList.add('active');
       }
+
+      const token = getUnitTokenIcon(unit, team);
 
       const name = document.createElement('span');
       name.className = 'unit-name';
@@ -2086,7 +2102,7 @@ function updateUnitList(container: HTMLUListElement, state: GameState, team: Tea
       fill.style.width = `${Math.max(0, Math.min(1, unit.hp / unit.def.maxHp)) * 100}%`;
       bar.append(fill);
 
-      li.append(name, hp, bar);
+      li.append(token, name, hp, bar);
       return li;
     });
 

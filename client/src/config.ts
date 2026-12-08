@@ -818,4 +818,4 @@ export const GAME_CONSTANTS = {
   wallBounce: 0.55,
 };
 
-export const HP_BAR_HEIGHT = 6;
+export const HP_BAR_HEIGHT = 5;

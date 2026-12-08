@@ -1,69 +1,25 @@
 import { GAME_CONSTANTS, HP_BAR_HEIGHT } from './config';
 import { normalize, scale } from './math';
+import {
+  TABLETOP,
+  TEAM_COLORS,
+  TOKEN_RADIUS,
+  paintBurnBadge,
+  paintDart,
+  paintFallenToken,
+  paintToken,
+} from './tabletop';
 import type {
   GameState,
   GraveMarker,
   MapDefinition,
+  Rect,
   SimulationFrameProjectile,
   UnitState,
   Vector,
   TeamId,
 } from './types';
 
-type UnitColorPalette = Partial<Record<string, string>> & { default: string };
-
-const TEAM_UNIT_BASE_COLORS: Record<TeamId, UnitColorPalette> = {
-  0: {
-    default: '#2563eb',
-    soldier: '#1d4ed8',
-    archer: '#2563eb',
-    mage: '#38bdf8',
-    'perfect-soldier': '#c084fc',
-    vip: '#fbbf24',
-    'vip-guardian': '#fbbf24',
-    base: '#facc15',
-  },
-  1: {
-    default: '#ea580c',
-    soldier: '#dc2626',
-    archer: '#f97316',
-    mage: '#f97316',
-    'perfect-soldier': '#a855f7',
-    vip: '#fbbf24',
-    'vip-guardian': '#fbbf24',
-    base: '#facc15',
-  },
-};
-
-const TEAM_UNIT_CORE_COLORS: Record<TeamId, UnitColorPalette> = {
-  0: {
-    default: 'rgba(96,165,250,0.95)',
-    soldier: 'rgba(96,165,250,0.95)',
-    archer: 'rgba(129,199,255,0.95)',
-    mage: 'rgba(125,211,252,0.95)',
-    'perfect-soldier': 'rgba(233,213,255,0.95)',
-    vip: 'rgba(254,240,138,0.95)',
-    'vip-guardian': 'rgba(254,240,138,0.95)',
-    base: 'rgba(254,240,138,0.95)',
-  },
-  1: {
-    default: 'rgba(249,115,22,0.95)',
-    soldier: 'rgba(248,113,113,0.95)',
-    archer: 'rgba(249,115,22,0.95)',
-    mage: 'rgba(251,146,60,0.95)',
-    'perfect-soldier': 'rgba(233,213,255,0.95)',
-    vip: 'rgba(254,240,138,0.95)',
-    'vip-guardian': 'rgba(254,240,138,0.95)',
-    base: 'rgba(254,240,138,0.95)',
-  },
-};
-
-const VIP_UNIT_IDS = new Set(['vip', 'vip-guardian']);
-const VIP_FILL_COLOR = '#fde047';
-const VIP_STROKE_COLOR = '#fbbf24';
-const VIP_HIGHLIGHT_STROKE = '#fef3c7';
-const VIP_CORE_COLOR = 'rgba(254,240,138,0.95)';
-const VIP_HIGHLIGHT_AURA = 'rgba(253,224,71,0.9)';
 const BASE_UNIT_ID = 'base';
 
 const FOG_MAP_ID = 'the-rift-fog';
@@ -71,7 +27,7 @@ const FOG_MINION_REVEAL_RADIUS = 110;
 const FOG_BASE_REVEAL_RADIUS = 300;
 const FOG_PROJECTILE_REVEAL_RADIUS = 60;
 const FOG_IGNITE_REVEAL_RADIUS = 60;
-const FOG_OVERLAY_ALPHA = 0.68;
+const FOG_OVERLAY_ALPHA = 0.7;
 const FOG_REVEAL_INNER_RATIO = 0.35;
 const FOG_REVEAL_MID_RATIO = 0.7;
 const FOG_ENEMY_BASE_ALPHA = 0.65;
@@ -100,6 +56,34 @@ interface RenderOptions {
 const LOUPE_CSS_RADIUS = 58;
 const LOUPE_ZOOM = 2.2;
 
+/** The static parts of a map's table, traced once per map. */
+interface BoardGeometry {
+  map: MapDefinition;
+  lakes: Path2D;
+  walls: Path2D;
+  wallGrain: Path2D;
+}
+
+/** The "~" marks across a map's water, laid out level for one board orientation. */
+interface LakeWaves {
+  map: MapDefinition;
+  rotated: boolean;
+  path: Path2D;
+}
+
+/** Where a projectile was first and last seen, to point its dart and draw its trail. */
+interface ProjectileTrail {
+  spawn: Vector;
+  last: Vector;
+  dir: Vector | null;
+}
+
+/** A projectile that moves further than this between two frames is a new one. */
+const PROJECTILE_TRAIL_RESET_DISTANCE = 160;
+
+/** Caveat is the chalk handwriting the board's status line is written in. */
+const STATUS_FONT_FAMILY = "Caveat, 'Comic Sans MS', 'Chalkboard SE', cursive";
+
 export class Renderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -125,6 +109,10 @@ export class Renderer {
   private loupeTip: Vector | null = null;
   private loupeCanvas: HTMLCanvasElement | null = null;
   private loupeCtx: CanvasRenderingContext2D | null = null;
+  private feltPattern: CanvasPattern | null | undefined;
+  private boardGeometry: BoardGeometry | null = null;
+  private lakeWaves: LakeWaves | null = null;
+  private projectileTrails = new Map<string, ProjectileTrail>();
 
   constructor(canvas: HTMLCanvasElement, map: MapDefinition) {
     const ctx = canvas.getContext('2d');
@@ -138,10 +126,27 @@ export class Renderer {
     this.updateCanvasSize();
     window.addEventListener('resize', () => this.handleResize());
     this.observeParent();
+    this.loadBoardFonts();
+  }
+
+  /**
+   * Canvas text does not wait for web fonts: ask for the status font up front
+   * and draw again once it has arrived, so the status line is not left in the
+   * fallback face.
+   */
+  private loadBoardFonts(): void {
+    if (typeof document === 'undefined' || !('fonts' in document)) {
+      return;
+    }
+    document.fonts.load(`700 38px ${STATUS_FONT_FAMILY}`).then(
+      () => this.rerender(),
+      () => undefined
+    );
   }
 
   setMap(map: MapDefinition): void {
     this.map = map;
+    this.projectileTrails.clear();
     this.resetCamera();
     this.updateCanvasSize();
     this.observeParent();
@@ -306,6 +311,19 @@ export class Renderer {
     return { x: 0, y: 0 };
   }
 
+  /**
+   * The world offset that reads as `dx` right and `dy` down on screen, on the
+   * rotated board too, so shadows always fall the same way for the player.
+   */
+  private screenOffset(dx: number, dy: number): Vector {
+    return this.boardRotated ? { x: -dy, y: dx } : { x: dx, y: dy };
+  }
+
+  /** Table decorations are sized for an 800×450 map and grow with bigger maps. */
+  private decorScale(): number {
+    return Math.max(1, Math.min(this.map.width / 800, this.map.height / 450));
+  }
+
   private observeParent(): void {
     if (typeof ResizeObserver === 'undefined') {
       return;
@@ -353,6 +371,7 @@ export class Renderer {
       this.drawArena();
       this.drawLakes();
       this.drawWalls();
+      this.drawTableFrame();
       this.drawZones(state);
       this.drawGraves(state.graves);
       this.drawUnits(state);
@@ -393,43 +412,200 @@ export class Renderer {
     this.applyTransform();
   }
 
+  /** Felt with a fine nap, and chalk halfway marks. */
   private drawArena(): void {
     const { width, height } = this.map;
     const { ctx } = this;
-    ctx.fillStyle = '#203040';
+    const k = this.decorScale();
+    ctx.fillStyle = TABLETOP.felt;
     ctx.fillRect(0, 0, width, height);
+    const nap = this.getFeltPattern();
+    if (nap) {
+      ctx.fillStyle = nap;
+      ctx.fillRect(0, 0, width, height);
+    }
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = 1;
-    const gridSize = 40;
-    for (let x = gridSize; x < width; x += gridSize) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
-      ctx.stroke();
-    }
-    for (let y = gridSize; y < height; y += gridSize) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
-    }
+    ctx.save();
+    ctx.strokeStyle = TABLETOP.chalk;
+    ctx.lineWidth = 2 * k;
+    ctx.globalAlpha = 0.16;
+    ctx.setLineDash([10 * k, 12 * k]);
+    ctx.beginPath();
+    ctx.moveTo(width / 2, 22 * k);
+    ctx.lineTo(width / 2, height - 22 * k);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.12;
+    ctx.beginPath();
+    ctx.arc(width / 2, height / 2, 54 * k, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
+  /**
+   * A tile of felt nap. Drawn at four times the density and scaled back down
+   * where the browser can, so the nap stays crisp on high-density screens.
+   */
+  private getFeltPattern(): CanvasPattern | null {
+    if (this.feltPattern !== undefined) {
+      return this.feltPattern;
+    }
+    this.feltPattern = null;
+    const canScale =
+      typeof DOMMatrix === 'function' &&
+      typeof CanvasPattern !== 'undefined' &&
+      typeof CanvasPattern.prototype.setTransform === 'function';
+    const density = canScale ? 4 : 1;
+    const tile = document.createElement('canvas');
+    tile.width = 7 * density;
+    tile.height = 7 * density;
+    const tileCtx = tile.getContext('2d');
+    if (!tileCtx) {
+      return null;
+    }
+    tileCtx.scale(density, density);
+    tileCtx.fillStyle = TABLETOP.felt;
+    tileCtx.fillRect(0, 0, 7, 7);
+    tileCtx.fillStyle = TABLETOP.feltLight;
+    tileCtx.beginPath();
+    tileCtx.arc(1.6, 1.8, 0.8, 0, Math.PI * 2);
+    tileCtx.fill();
+    tileCtx.fillStyle = TABLETOP.feltDark;
+    tileCtx.beginPath();
+    tileCtx.arc(5, 5.2, 0.7, 0, Math.PI * 2);
+    tileCtx.fill();
+    const pattern = this.ctx.createPattern(tile, 'repeat');
+    if (pattern && canScale) {
+      pattern.setTransform(new DOMMatrix([1 / density, 0, 0, 1 / density, 0, 0]));
+    }
+    this.feltPattern = pattern;
+    return pattern;
+  }
+
+  private getBoardGeometry(): BoardGeometry {
+    if (this.boardGeometry && this.boardGeometry.map === this.map) {
+      return this.boardGeometry;
+    }
+    const k = this.decorScale();
+    const { lakes, walls } = this.map;
+    const lakePath = new Path2D();
+    lakes.forEach((lake, index) => {
+      // Lakes built from strips (the Rift's river) are traced square, so the
+      // strips join up into one body of water.
+      const alone = isIsolatedRect(lake, index, lakes);
+      traceRoundRect(lakePath, lake.x, lake.y, lake.width, lake.height, alone ? 10 * k : 0);
+    });
+    const wallPath = new Path2D();
+    const grainPath = new Path2D();
+    walls.forEach((wall, index) => {
+      const alone = isIsolatedRect(wall, index, walls);
+      traceRoundRect(wallPath, wall.x, wall.y, wall.width, wall.height, alone ? 4 * k : 0);
+      traceWallGrain(grainPath, wall, index);
+    });
+    this.boardGeometry = {
+      map: this.map,
+      lakes: lakePath,
+      walls: wallPath,
+      wallGrain: grainPath,
+    };
+    return this.boardGeometry;
+  }
+
+  private getLakeWaves(): Path2D {
+    if (this.lakeWaves && this.lakeWaves.map === this.map && this.lakeWaves.rotated === this.boardRotated) {
+      return this.lakeWaves.path;
+    }
+    const path = traceLakeWaves(this.map, this.boardRotated, this.decorScale());
+    this.lakeWaves = { map: this.map, rotated: this.boardRotated, path };
+    return path;
+  }
+
+  /** Water with a dark rim and little waves. Lakes stay hazards exactly where they always were. */
   private drawLakes(): void {
-    const { ctx } = this;
-    ctx.fillStyle = 'rgba(33, 150, 243, 0.75)';
-    for (const lake of this.map.lakes) {
-      ctx.fillRect(lake.x, lake.y, lake.width, lake.height);
+    if (!this.map.lakes.length) {
+      return;
     }
+    const { ctx } = this;
+    const k = this.decorScale();
+    const { lakes } = this.getBoardGeometry();
+    ctx.save();
+    const drop = this.screenOffset(4 * k, 4 * k);
+    ctx.translate(drop.x, drop.y);
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#000';
+    ctx.fill(lakes);
+    ctx.restore();
+
+    ctx.save();
+    // The rim is stroked twice as wide and then covered by the water, which keeps
+    // only its outer half: one outline around lakes that touch each other.
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = TABLETOP.waterEdge;
+    ctx.lineWidth = 5 * k;
+    ctx.stroke(lakes);
+    ctx.fillStyle = TABLETOP.water;
+    ctx.fill(lakes);
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = TABLETOP.waterGlint;
+    ctx.lineWidth = 2.2 * k;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke(this.getLakeWaves());
+    ctx.restore();
   }
 
+  /** Oak blocks with a shadow and grain. */
   private drawWalls(): void {
-    const { ctx } = this;
-    ctx.fillStyle = 'rgba(160, 82, 45, 0.9)';
-    for (const wall of this.map.walls) {
-      ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
+    if (!this.map.walls.length) {
+      return;
     }
+    const { ctx } = this;
+    const k = this.decorScale();
+    const { walls, wallGrain } = this.getBoardGeometry();
+    ctx.save();
+    const drop = this.screenOffset(5 * k, 5 * k);
+    ctx.translate(drop.x, drop.y);
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#000';
+    ctx.fill(walls);
+    ctx.restore();
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = TABLETOP.oakEdge;
+    ctx.lineWidth = 4 * k;
+    ctx.stroke(walls);
+    ctx.fillStyle = TABLETOP.oak;
+    ctx.fill(walls);
+    ctx.globalAlpha = 0.75;
+    ctx.strokeStyle = TABLETOP.oakGrain;
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    ctx.stroke(wallGrain);
+    ctx.restore();
+  }
+
+  /**
+   * The wooden frame round the table. Pieces may stand on its inner edge (they
+   * can reach the map's edge), so it is drawn under them.
+   */
+  private drawTableFrame(): void {
+    const { width, height } = this.map;
+    const { ctx } = this;
+    const k = this.decorScale();
+    const band = 10 * k;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    traceRoundRect(ctx, band, band, width - band * 2, height - band * 2, 8 * k);
+    ctx.fillStyle = TABLETOP.frame;
+    ctx.fill('evenodd');
+    ctx.beginPath();
+    traceRoundRect(ctx, band, band, width - band * 2, height - band * 2, 8 * k);
+    ctx.strokeStyle = TABLETOP.frameLine;
+    ctx.lineWidth = 2 * k;
+    ctx.stroke();
+    ctx.restore();
   }
 
   private shouldUseFog(state: GameState): boolean {
@@ -506,7 +682,7 @@ export class Renderer {
     fogCtx.save();
     fogCtx.setTransform(1, 0, 0, 1, 0, 0);
     fogCtx.clearRect(0, 0, fogCanvas.width, fogCanvas.height);
-    fogCtx.fillStyle = `rgba(6, 10, 18, ${FOG_OVERLAY_ALPHA})`;
+    fogCtx.fillStyle = `rgba(${TABLETOP.fog}, ${FOG_OVERLAY_ALPHA})`;
     fogCtx.fillRect(0, 0, this.map.width, this.map.height);
     fogCtx.globalCompositeOperation = 'destination-out';
     for (const reveal of fog.reveals) {
@@ -548,6 +724,7 @@ export class Renderer {
     return false;
   }
 
+  /** A burning patch: a wash of the owner's colour, a chalk ring and a few embers. */
   private drawZones(state: GameState): void {
     const { ctx } = this;
     const zones = state.activeZones;
@@ -558,42 +735,57 @@ export class Renderer {
           continue;
         }
       }
+      const strength = Math.min(1, Math.max(0.35, zone.strength));
+      const color = TEAM_COLORS[zone.ownerTeam] ?? TEAM_COLORS[0];
       ctx.save();
-      ctx.globalAlpha = Math.min(1, Math.max(0.2, zone.strength));
-      const gradient = ctx.createRadialGradient(zone.x, zone.y, zone.radius * 0.15, zone.x, zone.y, zone.radius);
-      gradient.addColorStop(0, this.replaceAlpha(zone.color, Math.min(0.85, 0.6 + zone.strength * 0.4)));
-      gradient.addColorStop(1, this.replaceAlpha(zone.color, 0));
-      ctx.fillStyle = gradient;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.2 * strength;
       ctx.beginPath();
       ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 0.14 * strength;
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.radius * 0.63, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.6 * strength;
+      ctx.strokeStyle = TABLETOP.chalk;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([2, 8]);
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const random = seededRandom(zone.id);
+      ctx.globalAlpha = 0.8 * strength;
+      ctx.fillStyle = TABLETOP.ember;
+      const embers = 5 + Math.round(zone.radius / 60);
+      for (let i = 0; i < embers; i += 1) {
+        const angle = random() * Math.PI * 2;
+        const reach = Math.sqrt(random()) * zone.radius * 0.8;
+        ctx.beginPath();
+        ctx.arc(
+          zone.x + Math.cos(angle) * reach,
+          zone.y + Math.sin(angle) * reach,
+          1.4 + random() * 0.9,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
       ctx.restore();
     }
-    ctx.globalAlpha = 1;
   }
 
   private drawUnits(state: GameState): void {
     const { ctx } = this;
     const highlightId = state.phase !== 'ended' ? this.getUpcomingUnitId(state, state.activeTeam) : null;
-    const teamStroke: Record<TeamId, string> = {
-      0: '#0ea5e9',
-      1: '#f97316',
-    };
-    const teamCore: Record<TeamId, string> = {
-      0: 'rgba(96,165,250,0.95)',
-      1: 'rgba(249,115,22,0.95)',
-    };
-    const highlightStroke: Record<TeamId, string> = {
-      0: '#dbeafe',
-      1: '#ffe4c4',
-    };
-    const highlightAura: Record<TeamId, string> = {
-      0: 'rgba(125,211,252,0.9)',
-      1: 'rgba(253,186,116,0.9)',
-    };
     const burningUnits = new Set(state.statuses.map((status) => status.unitId));
     const fog = this.fogState;
     const friendlyTeam = fog?.friendlyTeam ?? this.perspectiveTeam;
+    const shown: Array<{ unit: UnitState; alpha: number; highlight: boolean }> = [];
 
     for (const unit of state.units) {
       if (!unit.alive) {
@@ -607,41 +799,33 @@ export class Renderer {
         continue;
       }
 
-      const dimAlpha = fog && !isFriendly && !unitVisible && isBaseUnit ? FOG_ENEMY_BASE_ALPHA : 1;
-
-      const isHighlight = Boolean(
+      const alpha = fog && !isFriendly && !unitVisible && isBaseUnit ? FOG_ENEMY_BASE_ALPHA : 1;
+      const highlight = Boolean(
         highlightId &&
           unit.id === highlightId &&
           state.activeTeam === unit.team &&
           state.phase !== 'ended'
       );
+      shown.push({ unit, alpha, highlight });
+    }
 
-      const isVipUnit = VIP_UNIT_IDS.has(unit.def.id);
-      const isVipLike = isVipUnit || isBaseUnit;
-      const baseColor = this.getUnitBaseColor(unit);
-      let fillColor = this.lightenColor(baseColor, unit.team === 0 ? 0.1 : -0.05);
-      let strokeColor = isHighlight ? highlightStroke[unit.team] ?? '#ffffff' : teamStroke[unit.team] ?? '#ffffff';
-      let centerColor = this.getUnitCoreColor(unit, teamCore);
-
-      if (isVipUnit) {
-        fillColor = VIP_FILL_COLOR;
-        strokeColor = isHighlight ? VIP_HIGHLIGHT_STROKE : VIP_STROKE_COLOR;
-        centerColor = VIP_CORE_COLOR;
-      } else if (isBaseUnit) {
-        fillColor = baseColor;
-        strokeColor = isHighlight ? VIP_HIGHLIGHT_STROKE : VIP_STROKE_COLOR;
-        centerColor = VIP_CORE_COLOR;
+    // A soft chalk halo under the piece that moves next, then every piece, then
+    // the marks on top of them all, so no piece hides another's health.
+    for (const { unit, highlight } of shown) {
+      if (highlight) {
+        this.drawHighlightHalo(unit);
       }
-      const lineWidth = isHighlight ? 4 : isBaseUnit ? 4 : 3;
-
+    }
+    for (const { unit, alpha } of shown) {
+      this.drawToken(unit, alpha);
+    }
+    for (const { unit, alpha, highlight } of shown) {
       ctx.save();
-      if (dimAlpha < 1) {
-        ctx.globalAlpha *= dimAlpha;
+      if (alpha < 1) {
+        ctx.globalAlpha *= alpha;
       }
-      this.drawUnitShape(unit, fillColor, strokeColor, centerColor, lineWidth, isHighlight);
-      if (isHighlight) {
-        const auraColor = isVipLike ? VIP_HIGHLIGHT_AURA : highlightAura[unit.team] ?? strokeColor;
-        this.drawHighlightAura(unit, auraColor);
+      if (highlight) {
+        this.drawHighlightRing(unit);
       }
       this.drawHpBar(unit);
       if (burningUnits.has(unit.id)) {
@@ -651,76 +835,141 @@ export class Renderer {
     }
   }
 
+  /**
+   * A unit's wooden token, kept upright on screen. Archers turn their bow to
+   * the enemy side: +x for team one and -x for team two, in world terms.
+   */
+  private drawToken(unit: UnitState, alpha: number): void {
+    const { ctx } = this;
+    ctx.save();
+    if (alpha < 1) {
+      ctx.globalAlpha *= alpha;
+    }
+    const at = this.enterUprightFrame(unit.position);
+    ctx.translate(at.x, at.y);
+    const size = unit.def.radius / TOKEN_RADIUS;
+    ctx.scale(size, size);
+    const facing = unit.team === 0 ? 0 : Math.PI;
+    const faceAngle = facing - (this.boardRotated ? Math.PI / 2 : 0);
+    paintToken(ctx, unit.def.id, TEAM_COLORS[unit.team] ?? TEAM_COLORS[0], faceAngle);
+    ctx.restore();
+  }
+
+  private drawHighlightHalo(unit: UnitState): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalAlpha *= 0.14;
+    ctx.fillStyle = TABLETOP.chalk;
+    ctx.beginPath();
+    ctx.arc(unit.position.x, unit.position.y, unit.def.radius + 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** A dashed chalk circle round the piece that moves next. */
+  private drawHighlightRing(unit: UnitState): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.strokeStyle = TABLETOP.chalk;
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(unit.position.x, unit.position.y, unit.def.radius + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Wooden darts, each pointing the way it flies, with a chalk trail behind. */
   private drawProjectiles(projectiles: SimulationFrameProjectile[]): void {
     const { ctx } = this;
     const fog = this.fogState;
     const friendlyTeam = fog?.friendlyTeam ?? this.perspectiveTeam;
+    const live = new Set<string>();
     for (const projectile of projectiles) {
+      live.add(projectile.id);
+      const trail = this.trackProjectile(projectile);
       if (fog && projectile.ownerTeam !== friendlyTeam) {
         const visible = this.isCircleVisible({ x: projectile.x, y: projectile.y }, projectile.radius * 1.5);
         if (!visible) {
           continue;
         }
       }
+      const dir = trail.dir ?? { x: projectile.ownerTeam === 0 ? 1 : -1, y: 0 };
+      const dx = projectile.x - trail.spawn.x;
+      const dy = projectile.y - trail.spawn.y;
+      const travelled = Math.sqrt(dx * dx + dy * dy);
+      const size = projectile.radius / 6;
       ctx.save();
-      ctx.fillStyle = projectile.color;
-      ctx.beginPath();
-      ctx.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.translate(projectile.x, projectile.y);
+      ctx.rotate(Math.atan2(dir.y, dir.x));
+      ctx.scale(size, size);
+      paintDart(ctx, TEAM_COLORS[projectile.ownerTeam] ?? TEAM_COLORS[0], travelled / size);
       ctx.restore();
+    }
+    for (const id of Array.from(this.projectileTrails.keys())) {
+      if (!live.has(id)) {
+        this.projectileTrails.delete(id);
+      }
     }
   }
 
+  private trackProjectile(projectile: SimulationFrameProjectile): ProjectileTrail {
+    const here = { x: projectile.x, y: projectile.y };
+    const known = this.projectileTrails.get(projectile.id);
+    if (known) {
+      const dx = here.x - known.last.x;
+      const dy = here.y - known.last.y;
+      const step = Math.sqrt(dx * dx + dy * dy);
+      if (step <= PROJECTILE_TRAIL_RESET_DISTANCE) {
+        if (step > 1e-3) {
+          known.dir = { x: dx / step, y: dy / step };
+          known.last = here;
+        }
+        return known;
+      }
+    }
+    const fresh: ProjectileTrail = { spawn: here, last: here, dir: null };
+    this.projectileTrails.set(projectile.id, fresh);
+    return fresh;
+  }
+
+  /** A slim bar above the piece, in its team's colour. */
   private drawHpBar(unit: UnitState): void {
     const { ctx } = this;
-    const ratio = unit.hp / unit.def.maxHp;
-    const width = unit.def.radius * 2;
+    const ratio = Math.max(0, Math.min(1, unit.hp / unit.def.maxHp));
+    const radius = unit.def.radius;
+    const width = radius * 2 + 8;
     ctx.save();
     const center = this.enterUprightFrame(unit.position);
-    const x = center.x - unit.def.radius;
-    const y = center.y - unit.def.radius - HP_BAR_HEIGHT - 4;
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(x, y, width, HP_BAR_HEIGHT);
-    ctx.fillStyle = unit.team === 0 ? '#4ade80' : '#f97316';
+    const x = center.x - radius - 4;
+    const y = center.y - radius - HP_BAR_HEIGHT - 5;
+    ctx.beginPath();
+    traceRoundRect(ctx, x, y, width, HP_BAR_HEIGHT, HP_BAR_HEIGHT / 2);
+    const baseAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = baseAlpha * 0.78;
+    ctx.fillStyle = TABLETOP.hpTrack;
+    ctx.fill();
+    ctx.globalAlpha = baseAlpha;
+    ctx.clip();
+    ctx.fillStyle = TEAM_COLORS[unit.team] ?? TEAM_COLORS[0];
     ctx.fillRect(x, y, width * ratio, HP_BAR_HEIGHT);
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.strokeRect(x, y, width, HP_BAR_HEIGHT);
     ctx.restore();
   }
 
+  /** A flame badge centred just above the HP bar. */
   private drawBurnIcon(unit: UnitState): void {
     const { ctx } = this;
-    const flameSize = Math.max(10, unit.def.radius * 0.6);
+    const radius = unit.def.radius;
     ctx.save();
     const center = this.enterUprightFrame(unit.position);
-    ctx.translate(center.x, center.y - unit.def.radius - HP_BAR_HEIGHT - 12);
-    const scale = flameSize / 12;
-    ctx.scale(scale, scale);
-    ctx.beginPath();
-    ctx.shadowColor = 'rgba(251,146,60,0.55)';
-    ctx.shadowBlur = 10;
-    ctx.fillStyle = 'rgba(251,146,60,0.9)';
-    ctx.moveTo(0, -8);
-    ctx.quadraticCurveTo(6, -4, 3.5, 3.5);
-    ctx.quadraticCurveTo(1.5, 8, 0, 8);
-    ctx.quadraticCurveTo(-1.5, 8, -3.5, 3.5);
-    ctx.quadraticCurveTo(-6, -4, 0, -8);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255,244,199,0.92)';
-    ctx.beginPath();
-    ctx.moveTo(0, -3.5);
-    ctx.quadraticCurveTo(2.5, -1.5, 1.3, 3.5);
-    ctx.quadraticCurveTo(0.5, 6.5, 0, 6.5);
-    ctx.quadraticCurveTo(-0.5, 6.5, -1.3, 3.5);
-    ctx.quadraticCurveTo(-2.5, -1.5, 0, -3.5);
-    ctx.closePath();
-    ctx.fill();
+    // The bar's top edge sits radius + HP_BAR_HEIGHT + 5 above the centre; the
+    // badge (radius 7) stands on it with a 1px gap.
+    ctx.translate(center.x, center.y - radius - HP_BAR_HEIGHT - 5 - 8);
+    paintBurnBadge(ctx);
     ctx.restore();
   }
 
+  /** Fallen pieces lie tipped over where they fell. */
   private drawGraves(graves: GraveMarker[]): void {
     const { ctx } = this;
     const fog = this.fogState;
@@ -735,14 +984,10 @@ export class Renderer {
       if (fog && isFriendlyGrave && !graveVisible) {
         ctx.globalAlpha *= FOG_FRIENDLY_GRAVE_ALPHA;
       }
-      const markerColor = grave.team === 0 ? 'rgba(148,163,184,0.85)' : 'rgba(250,204,21,0.85)';
-      ctx.fillStyle = markerColor;
-      // The cross is an upright marker, so keep it upright on the rotated board too.
+      // Seen from the side, so keep it upright on the rotated board too.
       const anchor = this.enterUprightFrame(grave.position);
       ctx.translate(anchor.x, anchor.y);
-      ctx.rotate(-Math.PI / 8);
-      ctx.fillRect(-4, -16, 8, 20);
-      ctx.fillRect(-10, -10, 20, 6);
+      paintFallenToken(ctx, TEAM_COLORS[grave.team] ?? TEAM_COLORS[0]);
       ctx.restore();
     }
   }
@@ -793,81 +1038,41 @@ export class Renderer {
     const aimTip = movementEnd;
     this.loupeTip = aimTip;
 
+    // Chalk on the felt: a faint dash for how far a shot reaches, a dotted line
+    // from the piece's rim to where it stops, and an arrowhead past that.
     const { ctx } = this;
     ctx.save();
-
-    const projectileColor = projectileSpec
-      ? projectileSpec.teamColors?.[state.activeTeam] ?? projectileSpec.color
-      : undefined;
-    const baseStroke = projectileColor
-      ? this.replaceAlpha(projectileColor, 0.98)
-      : state.activeTeam === 0
-        ? '#bfdbfe'
-        : '#fcd34d';
-    const glowColor = projectileColor
-      ? this.replaceAlpha(projectileColor, 0.8)
-      : state.activeTeam === 0
-        ? 'rgba(191,219,254,0.75)'
-        : 'rgba(252,211,77,0.75)';
-    const accent = '#ffffff';
-
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
     ctx.lineCap = 'round';
-    ctx.setLineDash([]);
-
-    ctx.shadowBlur = 0;
-    ctx.shadowColor = 'transparent';
-    ctx.globalAlpha = 0.75;
-    ctx.strokeStyle = this.replaceAlpha(glowColor, 0.6);
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.moveTo(dragOrigin.x, dragOrigin.y);
-    ctx.lineTo(movementEnd.x, movementEnd.y);
-    ctx.stroke();
-
-    ctx.globalAlpha = 1;
-    ctx.shadowBlur = 22;
-    ctx.shadowColor = glowColor;
-    const gradient = ctx.createLinearGradient(dragOrigin.x, dragOrigin.y, movementEnd.x, movementEnd.y);
-    gradient.addColorStop(0, accent);
-    gradient.addColorStop(0.5, baseStroke);
-    gradient.addColorStop(1, this.replaceAlpha(baseStroke, 0.92));
-    ctx.strokeStyle = gradient;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(dragOrigin.x, dragOrigin.y);
-    ctx.lineTo(movementEnd.x, movementEnd.y);
-    ctx.stroke();
+    ctx.strokeStyle = TABLETOP.chalk;
+    ctx.fillStyle = TABLETOP.chalk;
 
     if (projectileEnd) {
-      ctx.shadowBlur = 0;
-      ctx.shadowColor = 'transparent';
-      ctx.globalAlpha = 0.7;
-      ctx.lineWidth = 3.2;
-      ctx.setLineDash([14, 10]);
-      ctx.strokeStyle = this.replaceAlpha(baseStroke, 0.72);
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
       ctx.beginPath();
       ctx.moveTo(dragOrigin.x, dragOrigin.y);
       ctx.lineTo(projectileEnd.x, projectileEnd.y);
       ctx.stroke();
-      ctx.globalAlpha = 1;
     }
 
+    const rimGap = activeUnit.def.radius + 5;
+    if (movementDistance > rimGap) {
+      const lineStart = addVectors(dragOrigin, scale(launchDir, rimGap));
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([0.1, 9]);
+      ctx.beginPath();
+      ctx.moveTo(lineStart.x, lineStart.y);
+      ctx.lineTo(movementEnd.x, movementEnd.y);
+      ctx.stroke();
+    }
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
 
     const primaryTip = addVectors(aimTip, scale(launchDir, 14));
-    this.drawArrowHead(primaryTip, launchDir, 14, baseStroke, 1, glowColor, 18);
-
-    ctx.shadowBlur = 0;
-    ctx.shadowColor = 'transparent';
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.arc(dragOrigin.x, dragOrigin.y, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = this.replaceAlpha(baseStroke, 0.8);
-    ctx.stroke();
+    this.drawArrowHead(primaryTip, launchDir, 14, TABLETOP.chalk);
 
     if (activeUnit.def.aoe) {
       const spec = activeUnit.def.aoe;
@@ -878,16 +1083,14 @@ export class Renderer {
         y: Math.min(this.map.height - spec.radius, Math.max(spec.radius, desired.y)),
       };
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.6;
-      const zoneColor = spec.teamColors?.[state.activeTeam] ?? spec.color;
-      ctx.fillStyle = this.replaceAlpha(zoneColor, 0.35);
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle = TEAM_COLORS[state.activeTeam] ?? TEAM_COLORS[0];
       ctx.beginPath();
       ctx.arc(center.x, center.y, spec.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = this.replaceAlpha(zoneColor, 0.85);
+      ctx.globalAlpha = 0.85;
       ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.arc(center.x, center.y, spec.radius, 0, Math.PI * 2);
       ctx.stroke();
@@ -1111,15 +1314,20 @@ export class Renderer {
   private drawStatus(state: GameState): void {
     const { ctx } = this;
     const message = this.composeStatus(state);
+    const k = this.decorScale();
     ctx.save();
-    ctx.font = '20px "Segoe UI", sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.font = `700 ${Math.round(38 * k)}px ${STATUS_FONT_FAMILY}`;
+    ctx.fillStyle = TABLETOP.chalk;
     ctx.textAlign = 'center';
-    // Centred just inside the top edge of the board as the player sees it: the
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1;
+    // Chalked just inside the top edge of the board as the player sees it: the
     // world's top edge, or its right edge on the rotated board.
+    const inset = 50 * k;
     const anchor = this.boardRotated
-      ? { x: this.map.width - 32, y: this.map.height / 2 }
-      : { x: this.map.width / 2, y: 32 };
+      ? { x: this.map.width - inset, y: this.map.height / 2 }
+      : { x: this.map.width / 2, y: inset };
     const at = this.enterUprightFrame(anchor);
     ctx.fillText(message, at.x, at.y);
     ctx.restore();
@@ -1150,220 +1358,147 @@ export class Renderer {
     }
     return null;
   }
-
-  private drawUnitShape(
-    unit: UnitState,
-    fillColor: string,
-    strokeColor: string,
-    coreColor: string,
-    lineWidth: number,
-    highlight: boolean
-  ): void {
-    const { ctx } = this;
-    const radius = unit.def.radius;
-    const isVip = VIP_UNIT_IDS.has(unit.def.id);
-    const isBase = unit.def.id === BASE_UNIT_ID;
-    const isVipLike = isVip || isBase;
-    ctx.save();
-    ctx.translate(unit.position.x, unit.position.y);
-    if (highlight) {
-      ctx.shadowBlur = 22;
-      ctx.shadowColor = strokeColor;
-    }
-
-    if (isVipLike) {
-      const glowBlur = highlight ? 28 : 16;
-      ctx.shadowColor = this.replaceAlpha(strokeColor, highlight ? 0.95 : 0.75);
-      ctx.shadowBlur = Math.max(ctx.shadowBlur || 0, glowBlur);
-    }
-
-    ctx.fillStyle = fillColor;
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = lineWidth;
-    ctx.beginPath();
-
-    switch (unit.def.id) {
-      case 'archer':
-        this.traceArcherShape(radius, unit.team === 0 ? 0 : Math.PI);
-        break;
-      case 'mage':
-        this.traceRegularPolygon(6, radius, Math.PI / 6);
-        break;
-      case 'vip':
-      case 'vip-guardian': {
-        const gradient = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius);
-        gradient.addColorStop(0, this.lightenColor(fillColor, 0.4));
-        gradient.addColorStop(0.85, fillColor);
-        gradient.addColorStop(1, this.replaceAlpha(strokeColor, 0.9));
-        ctx.fillStyle = gradient;
-        this.traceStarShape(5, radius, radius * 0.52, -Math.PI / 2);
-        break;
-      }
-      case BASE_UNIT_ID: {
-        const halfSide = radius;
-        const gradient = ctx.createLinearGradient(-halfSide, -halfSide, halfSide, halfSide);
-        gradient.addColorStop(0, this.lightenColor(fillColor, 0.45));
-        gradient.addColorStop(0.7, fillColor);
-        gradient.addColorStop(1, this.replaceAlpha(strokeColor, 0.9));
-        ctx.fillStyle = gradient;
-        ctx.rect(-halfSide, -halfSide, halfSide * 2, halfSide * 2);
-        break;
-      }
-      default:
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        break;
-    }
-
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.fillStyle = coreColor;
-    ctx.arc(0, 0, Math.max(3, isVip ? radius * 0.36 : radius * 0.28), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawHighlightAura(unit: UnitState, auraColor: string): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.translate(unit.position.x, unit.position.y);
-    const baseRadius = unit.def.radius + 10;
-    const gradient = ctx.createRadialGradient(0, 0, unit.def.radius * 0.4, 0, 0, baseRadius + 6);
-    gradient.addColorStop(0, this.replaceAlpha(auraColor, 0.45));
-    gradient.addColorStop(1, this.replaceAlpha(auraColor, 0));
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.arc(0, 0, baseRadius + 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = auraColor;
-    ctx.lineWidth = 6;
-    ctx.globalAlpha = 0.95;
-    ctx.beginPath();
-    ctx.arc(0, 0, baseRadius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.setLineDash([6, 6]);
-    ctx.lineWidth = 2.8;
-    ctx.strokeStyle = this.replaceAlpha(auraColor, 0.75);
-    ctx.beginPath();
-    ctx.arc(0, 0, baseRadius + 6, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private traceArcherShape(radius: number, orientation: number): void {
-    for (let i = 0; i < 3; i += 1) {
-      const angle = orientation + i * ((2 * Math.PI) / 3);
-      const point = {
-        x: Math.cos(angle) * radius,
-        y: Math.sin(angle) * radius,
-      };
-      if (i === 0) {
-        this.ctx.moveTo(point.x, point.y);
-      } else {
-        this.ctx.lineTo(point.x, point.y);
-      }
-    }
-    this.ctx.closePath();
-  }
-
-  private traceRegularPolygon(sides: number, radius: number, rotation = 0): void {
-    for (let i = 0; i < sides; i += 1) {
-      const angle = rotation + (Math.PI * 2 * i) / sides;
-      const x = Math.cos(angle) * radius;
-      const y = Math.sin(angle) * radius;
-      if (i === 0) {
-        this.ctx.moveTo(x, y);
-      } else {
-        this.ctx.lineTo(x, y);
-      }
-    }
-    this.ctx.closePath();
-  }
-
-  private traceStarShape(points: number, outerRadius: number, innerRadius: number, rotation = 0): void {
-    const step = Math.PI / points;
-    for (let i = 0; i < points * 2; i += 1) {
-      const angle = rotation + step * i;
-      const radius = i % 2 === 0 ? outerRadius : innerRadius;
-      const x = Math.cos(angle) * radius;
-      const y = Math.sin(angle) * radius;
-      if (i === 0) {
-        this.ctx.moveTo(x, y);
-      } else {
-        this.ctx.lineTo(x, y);
-      }
-    }
-    this.ctx.closePath();
-  }
-
-  private rotatePoint(point: Vector, angle: number): Vector {
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    return {
-      x: point.x * cos - point.y * sin,
-      y: point.x * sin + point.y * cos,
-    };
-  }
-
-  private getUnitBaseColor(unit: UnitState): string {
-    const palette = TEAM_UNIT_BASE_COLORS[unit.team];
-    return palette?.[unit.def.id] ?? palette?.default ?? unit.def.color;
-  }
-
-  private getUnitCoreColor(unit: UnitState, defaultCore: Record<TeamId, string>): string {
-    const palette = TEAM_UNIT_CORE_COLORS[unit.team];
-    return palette?.[unit.def.id] ?? palette?.default ?? defaultCore[unit.team] ?? 'rgba(255,255,255,0.8)';
-  }
-
-  private parseColor(input: string): { r: number; g: number; b: number } {
-    if (input.startsWith('#')) {
-      const hex = input.replace('#', '');
-      const bigint = parseInt(hex, 16);
-      return {
-        r: (bigint >> 16) & 255,
-        g: (bigint >> 8) & 255,
-        b: bigint & 255,
-      };
-    }
-    const match = input.match(/rgba?\(([^)]+)\)/);
-    if (match) {
-      const [r, g, b] = match[1].split(',').map((part) => parseFloat(part.trim()));
-      return { r: Number.isFinite(r) ? r : 255, g: Number.isFinite(g) ? g : 255, b: Number.isFinite(b) ? b : 255 };
-    }
-    return { r: 255, g: 255, b: 255 };
-  }
-
-  private lightenColor(input: string, amount: number): string {
-    const base = this.parseColor(input);
-    const r = Math.round(base.r + (255 - base.r) * amount);
-    const g = Math.round(base.g + (255 - base.g) * amount);
-    const b = Math.round(base.b + (255 - base.b) * amount);
-    return `rgba(${r},${g},${b},0.95)`;
-  }
-
-  private replaceAlpha(color: string, alpha: number): string {
-    if (color.startsWith('rgba')) {
-      const parts = color.replace(/rgba?\(|\)|\s/g, '').split(',');
-      const [r, g, b] = parts;
-      return `rgba(${r},${g},${b},${alpha})`;
-    }
-    if (color.startsWith('rgb')) {
-      const parts = color.replace(/rgb?\(|\)|\s/g, '').split(',');
-      const [r, g, b] = parts;
-      return `rgba(${r},${g},${b},${alpha})`;
-    }
-    const hex = color.replace('#', '');
-    const bigint = parseInt(hex, 16);
-    const r = (bigint >> 16) & 255;
-    const g = (bigint >> 8) & 255;
-    const b = bigint & 255;
-    return `rgba(${r},${g},${b},${alpha})`;
-  }
 }
 
 function addVectors(a: Vector, b: Vector): Vector {
   return { x: a.x + b.x, y: a.y + b.y };
+}
+
+/** Adds a rounded-rectangle subpath, wound clockwise like rect(). */
+function traceRoundRect(path: CanvasPath, x: number, y: number, w: number, h: number, r: number): void {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (radius <= 0) {
+    path.rect(x, y, w, h);
+    return;
+  }
+  path.moveTo(x + radius, y);
+  path.arcTo(x + w, y, x + w, y + h, radius);
+  path.arcTo(x + w, y + h, x, y + h, radius);
+  path.arcTo(x, y + h, x, y, radius);
+  path.arcTo(x, y, x + w, y, radius);
+  path.closePath();
+}
+
+/** True when no other rect in the list touches or overlaps this one. */
+function isIsolatedRect(rect: Rect, index: number, all: Rect[]): boolean {
+  const slack = 1;
+  for (let other = 0; other < all.length; other += 1) {
+    if (other === index) {
+      continue;
+    }
+    const b = all[other];
+    if (
+      rect.x <= b.x + b.width + slack &&
+      b.x <= rect.x + rect.width + slack &&
+      rect.y <= b.y + b.height + slack &&
+      b.y <= rect.y + rect.height + slack
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Little "~" waves across the water, in staggered rows that run across the
+ * screen, so they stay level on the rotated board too. Only waves that fit
+ * wholly inside the water are kept, and a few are left out so the rows look
+ * natural.
+ */
+function traceLakeWaves(map: MapDefinition, rotated: boolean, k: number): Path2D {
+  const path = new Path2D();
+  const { lakes } = map;
+  if (!lakes.length) {
+    return path;
+  }
+  // (u, v) run right and down the board as the player sees it.
+  const across = rotated ? map.height : map.width;
+  const down = rotated ? map.width : map.height;
+  const toWorld = (u: number, v: number): Vector => (rotated ? { x: map.width - v, y: u } : { x: u, y: v });
+  const inWater = (p: Vector) =>
+    lakes.some((lake) => p.x >= lake.x && p.x <= lake.x + lake.width && p.y >= lake.y && p.y <= lake.y + lake.height);
+  const stepAcross = 44 * k;
+  const stepDown = 26 * k;
+  const lift = 2.6 * k;
+  const margin = 4 * k;
+  let row = 0;
+  for (let v = stepDown / 2; v < down; v += stepDown, row += 1) {
+    const shift = row % 2 === 0 ? 0 : stepAcross / 2;
+    let column = 0;
+    for (let u = shift; u < across + stepAcross; u += stepAcross, column += 1) {
+      const seed = noise(row * 131 + column * 17 + 3);
+      if (seed < 0.22) {
+        continue;
+      }
+      const cu = u + (noise(seed * 977) - 0.5) * stepAcross * 0.3;
+      const cv = v + (noise(seed * 541) - 0.5) * stepDown * 0.3;
+      const half = 6 * k * (0.8 + noise(seed * 313) * 0.45);
+      const box = [
+        toWorld(cu - half - margin, cv - lift * 1.6 - margin),
+        toWorld(cu + half + margin, cv - lift * 1.6 - margin),
+        toWorld(cu - half - margin, cv + lift * 1.6 + margin),
+        toWorld(cu + half + margin, cv + lift * 1.6 + margin),
+      ];
+      if (!box.every(inWater)) {
+        continue;
+      }
+      // Up, then down: a "~".
+      const start = toWorld(cu - half, cv + lift * 0.3);
+      const crest = toWorld(cu - half / 2, cv - lift * 1.6);
+      const middle = toWorld(cu, cv);
+      const trough = toWorld(cu + half / 2, cv + lift * 1.6);
+      const end = toWorld(cu + half, cv - lift * 0.3);
+      path.moveTo(start.x, start.y);
+      path.quadraticCurveTo(crest.x, crest.y, middle.x, middle.y);
+      path.quadraticCurveTo(trough.x, trough.y, end.x, end.y);
+    }
+  }
+  return path;
+}
+
+/** A few wavy grain lines along a wall's length, kept inside the wall. */
+function traceWallGrain(path: Path2D, wall: Rect, index: number): void {
+  const vertical = wall.height >= wall.width;
+  const length = vertical ? wall.height : wall.width;
+  const across = vertical ? wall.width : wall.height;
+  if (length < 12 || across < 8) {
+    return;
+  }
+  const lines = Math.max(2, Math.min(5, Math.round(across / 11)));
+  const inset = Math.min(5, length * 0.08);
+  for (let line = 0; line < lines; line += 1) {
+    const seed = noise(index * 31 + line * 7 + 1);
+    const lateral = across * (0.18 + (0.64 * (line + 0.5)) / lines) + (seed - 0.5) * across * 0.06;
+    const bend = (seed - 0.5) * across * 0.18;
+    const drift = (noise(index * 17 + line * 13 + 5) - 0.5) * across * 0.08;
+    if (vertical) {
+      const x = wall.x + lateral;
+      path.moveTo(x, wall.y + inset);
+      path.quadraticCurveTo(x + bend, wall.y + length / 2, x + drift, wall.y + length - inset);
+    } else {
+      const y = wall.y + lateral;
+      path.moveTo(wall.x + inset, y);
+      path.quadraticCurveTo(wall.x + length / 2, y + bend, wall.x + length - inset, y + drift);
+    }
+  }
+}
+
+/** A repeatable pseudo-random number in [0, 1) for decoration (never game state). */
+function noise(n: number): number {
+  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** A small seeded generator, so a zone keeps the same embers from frame to frame. */
+function seededRandom(key: string): () => number {
+  let state = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    state = Math.imul(state ^ key.charCodeAt(i), 16777619);
+  }
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }

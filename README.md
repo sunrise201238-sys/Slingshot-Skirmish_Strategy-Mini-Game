@@ -38,6 +38,19 @@ Each unit definition combines baseline stats with optional projectiles or area e
 ## Maps & Environmental Hazards
 Maps define arena bounds, spawn points, static walls, and lakes that absorb movement. The engine nudges spawn positions away from hazards to prevent unfair overlaps, and abilities such as AoE zones inherit team-tinted colors for instant readability.
 
+## Look & Feel
+The board is drawn as a tabletop game: a felt cloth in a wooden frame, oak walls, and lakes with ripples. Every unit is a game piece in its team's color (blue for Team One, orange for Team Two), and each role has its own emblem, so you can tell them apart from across the table:
+
+- **Soldier:** a light wooden face with a dark sword.
+- **Archer:** a light bow and arrow on the team color, always aimed at the enemy side.
+- **Mage:** a dark hexagon with a flame.
+- **Perfect Soldier:** a plum face with gold crossed swords.
+- **VIP:** a gold star with a crown. **Base:** a gold keep.
+
+The same pieces appear in the squad lists. In portrait fullscreen the board turns sideways, but the pieces, health bars and labels stay upright.
+
+The fonts ship with the client, so the offline build looks the same: Fraunces (headings), Inter (interface) and Caveat (handwritten board and status text). All three are under the SIL Open Font License 1.1; the license texts are in `client/src/assets/fonts`.
+
 ## Game Modes
 You can experience the slingshot combat loop in three distinct modes, all powered by the same simulation core:
 
