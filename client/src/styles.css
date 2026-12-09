@@ -389,10 +389,10 @@ header h1 {
   cursor: not-allowed;
 }
 
-/* Start New Game and Fire are engraved brass plates, screwed down at their
+/* Fullscreen and Fire are engraved brass plates, screwed down at their
    corners like the plinths of the base and the VIP. Disabled, the brass is
    tarnished. */
-#restart-btn,
+#fullscreen-btn,
 #joystick-fire-btn {
   position: relative;
   border: 2px solid var(--ink);
@@ -420,7 +420,7 @@ header h1 {
 }
 
 /* The four screws, their slots turned every which way. */
-#restart-btn::before,
+#fullscreen-btn::before,
 #joystick-fire-btn::before {
   --screw-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='4' fill='%23e9c766' stroke='%235a3a12' stroke-width='1.1'/%3E%3Cpath d='M2.7 6.3L7.3 3.7' stroke='%235a3a12' stroke-width='1.2'/%3E%3C/svg%3E");
   --screw-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='4' fill='%23e9c766' stroke='%235a3a12' stroke-width='1.1'/%3E%3Cpath d='M2.7 3.7L7.3 6.3' stroke='%235a3a12' stroke-width='1.2'/%3E%3C/svg%3E");
@@ -438,12 +438,12 @@ header h1 {
   pointer-events: none;
 }
 
-#restart-btn:not(:disabled):hover,
+#fullscreen-btn:not(:disabled):hover,
 #joystick-fire-btn:not(:disabled):hover {
   filter: brightness(1.06);
 }
 
-#restart-btn:not(:disabled):active,
+#fullscreen-btn:not(:disabled):active,
 #joystick-fire-btn:not(:disabled):active {
   transform: translateY(2px);
   box-shadow:
@@ -453,13 +453,13 @@ header h1 {
     0 3px 6px rgba(0, 0, 0, 0.3);
 }
 
-#restart-btn:focus-visible,
+#fullscreen-btn:focus-visible,
 #joystick-fire-btn:focus-visible {
   outline: 2px solid var(--chalk);
   outline-offset: 3px;
 }
 
-#restart-btn:disabled,
+#fullscreen-btn:disabled,
 #joystick-fire-btn:disabled {
   cursor: not-allowed;
   color: rgba(61, 38, 8, 0.5);
@@ -478,10 +478,9 @@ header h1 {
   filter: saturate(0.6);
 }
 
-/* Start New Game keeps plain type: at 1001px the header's row has only about
-   20 pixels to spare (see the 62.5em query), and spaced capitals like Fire's
-   would push "Start New Match" onto a second line. */
-#restart-btn {
+/* Fullscreen keeps the plain type of the header's other controls, not Fire's
+   spaced capitals. */
+#fullscreen-btn {
   min-height: 3rem;
   padding: 0 1.5rem;
   font: inherit;
@@ -979,15 +978,24 @@ body.board-fullscreen-active .zoom-controls {
   display: none;
 }
 
+/* Exit shows only in fullscreen, which covers the header and its Fullscreen
+   plate. Start New Game stays out of the fullscreen board's way. */
+#fullscreen-exit,
+body.board-fullscreen-active #restart-btn {
+  display: none;
+}
+
 /* The Exit pill: birch like the rest, so its label reads in every state. */
-body.board-fullscreen-active #fullscreen-toggle {
+body.board-fullscreen-active #fullscreen-exit {
+  display: inline-block;
   width: auto;
   padding: 0.35rem 0.75rem;
   border-radius: 999px;
   box-shadow: var(--wood-raised), 0 6px 14px rgba(0, 0, 0, 0.4);
 }
 
-#fullscreen-toggle {
+#restart-btn,
+#fullscreen-exit {
   min-height: 2.5rem;
   border: 2px solid var(--wood-edge);
   border-radius: 999px;
@@ -997,17 +1005,20 @@ body.board-fullscreen-active #fullscreen-toggle {
   font: inherit;
   font-weight: 600;
   letter-spacing: 0.02em;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--wood-raised);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
   transition: filter 0.2s ease;
 }
 
-#fullscreen-toggle:hover {
+#restart-btn:hover,
+#fullscreen-exit:hover {
   filter: brightness(1.05);
 }
 
-#fullscreen-toggle:focus-visible {
+#restart-btn:focus-visible,
+#fullscreen-exit:focus-visible {
   outline: 2px solid var(--brass);
   outline-offset: 2px;
 }
@@ -1228,8 +1239,8 @@ footer {
   margin: 0;
 }
 
-/* The header's row needs up to about 980px with the map dice ("Start New
-   Match"); stack it below 1000px. In em, like the header's rem sizes, so a
+/* The header's row needs about 925px with the map dice and the Fullscreen
+   plate; it stacks below 1000px. In em, like the header's rem sizes, so a
    larger browser font size moves the breakpoint along with them. */
 @media (max-width: 62.5em) {
   #app {
@@ -1250,7 +1261,7 @@ footer {
     width: 100%;
   }
 
-  #restart-btn {
+  #fullscreen-btn {
     align-self: stretch;
     text-align: center;
   }

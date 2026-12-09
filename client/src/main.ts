@@ -31,7 +31,8 @@ const zoomIndicator = document.getElementById('zoom-indicator') as HTMLSpanEleme
 const boardStage = document.getElementById('board-stage') as HTMLDivElement;
 const boardControls = document.querySelector('.board-controls') as HTMLDivElement | null;
 const body = document.body as HTMLBodyElement;
-const fullscreenButton = document.getElementById('fullscreen-toggle') as HTMLButtonElement;
+const fullscreenButton = document.getElementById('fullscreen-btn') as HTMLButtonElement;
+const fullscreenExitButton = document.getElementById('fullscreen-exit') as HTMLButtonElement;
 const fireModeToggle = document.getElementById('fire-mode-toggle') as HTMLButtonElement;
 const fireControls = document.getElementById('fire-controls') as HTMLDivElement;
 const joystickPanel = document.getElementById('joystick-panel') as HTMLDivElement;
@@ -585,13 +586,6 @@ const canRequestNativeFullscreen = (): boolean => {
 
 const isBoardFullscreen = (): boolean => pseudoFullscreenActive;
 
-const updateFullscreenUi = () => {
-  const active = isBoardFullscreen();
-  fullscreenButton.setAttribute('aria-pressed', active ? 'true' : 'false');
-  fullscreenButton.textContent = active ? 'Exit' : 'Fullscreen';
-  fullscreenButton.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
-};
-
 applyStageAspect(currentMap);
 
 const clearPinchState = () => {
@@ -619,6 +613,11 @@ const resetPinchTracking = () => {
 
 const applyFullscreenSideEffects = () => {
   const active = isBoardFullscreen();
+  // Fullscreen (in the header) and Exit (beside the board) take turns: one is
+  // covered or hidden as the other shows. A press from the keyboard leaves
+  // the focus on the one going away; it moves to the other, so the same key
+  // goes back. (A click or tap has blurred it already.)
+  const handOffFocus = document.activeElement === (active ? fullscreenButton : fullscreenExitButton);
   if (active) {
     body.classList.add('board-fullscreen-active');
   } else {
@@ -627,8 +626,10 @@ const applyFullscreenSideEffects = () => {
   for (const element of coveredByFullscreenBoard) {
     element.inert = active;
   }
+  if (handOffFocus) {
+    (active ? fullscreenExitButton : fullscreenButton).focus({ preventScroll: true });
+  }
   updateFullscreenSizing();
-  updateFullscreenUi();
   renderer.refreshViewport();
   updateJoystickKnobVisual();
   renderScene();
@@ -1318,7 +1319,6 @@ const closeJoystickPopup = (): void => {
 updateUi(currentState);
 renderScene();
 updateZoomUi();
-updateFullscreenUi();
 document.addEventListener('fullscreenchange', handleFullscreenChange);
 document.addEventListener('webkitfullscreenchange', handleFullscreenChange as EventListener);
 document.addEventListener('webkitfullscreenerror', () => {
@@ -1361,17 +1361,25 @@ window.addEventListener('orientationchange', handleViewportResize);
 window.visualViewport?.addEventListener('resize', handleViewportResize);
 window.visualViewport?.addEventListener('scroll', handleViewportResize);
 
+// A click or tap leaves a button focused, where Space or Enter in the middle
+// of play would press it (and Space could not pan the board), so it is
+// blurred first. Pressed from the keyboard (no click count), it keeps the
+// focus, which applyFullscreenSideEffects hands on to the other button.
 fullscreenButton.addEventListener('click', (event) => {
-  if (isBoardFullscreen()) {
-    void exitBoardFullscreen();
-  } else {
-    void requestBoardFullscreen();
-  }
-  // A click or tap leaves the button focused, where Space or Enter in the
-  // middle of play would press it again (and Space could not pan the board).
-  // Pressed from the keyboard (no click count), it keeps the focus.
   if (event.detail > 0) {
     fullscreenButton.blur();
+  }
+  if (!isBoardFullscreen()) {
+    void requestBoardFullscreen();
+  }
+});
+
+fullscreenExitButton.addEventListener('click', (event) => {
+  if (event.detail > 0) {
+    fullscreenExitButton.blur();
+  }
+  if (isBoardFullscreen()) {
+    void exitBoardFullscreen();
   }
 });
 
