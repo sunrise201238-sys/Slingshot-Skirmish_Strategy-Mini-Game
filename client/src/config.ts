@@ -325,32 +325,38 @@ const riftPlayerSpawns = RIFT_DEFENDER_OFFSETS.map((offset) => ({
 }));
 const riftBotSpawns = riftPlayerSpawns.map((p) => ({ x: RIFT_WIDTH - p.x, y: RIFT_HEIGHT - p.y })); // perfect rotational symmetry
 
+// --- Training Grounds: one formation, mirrored across the middle ------------
+const TRAINING_WIDTH = 2048;
+const TRAINING_HEIGHT = 1152;
+const TRAINING_MID_Y = TRAINING_HEIGHT / 2;
+
+// In loadout order (three soldiers, the mage, two archers): front soldier, two
+// flank soldiers, the mage behind them and the archers at the back, centred on
+// the middle row. Turns go top to bottom, and left to right along a shared row,
+// which the mirror flips for the bot; so the mage sits 1px above the front
+// soldier's row, and moves before it on both sides.
+const trainingPlayerSpawns: Vector[] = [
+  { x: 704, y: TRAINING_MID_Y },
+  { x: 604, y: TRAINING_MID_Y + 150 },
+  { x: 604, y: TRAINING_MID_Y - 150 },
+  { x: 484, y: TRAINING_MID_Y - 1 },
+  { x: 354, y: TRAINING_MID_Y + 230 },
+  { x: 354, y: TRAINING_MID_Y - 230 },
+];
+const trainingBotSpawns = trainingPlayerSpawns.map((p) => ({ x: TRAINING_WIDTH - p.x, y: p.y })); // exact mirror image
+
 
 const MAPS_UNSORTED: MapDefinition[] = [
   {
     id: 'training-grounds',
     name: 'Training Grounds',
     description: 'Open field with no hazards — perfect for fundamentals.',
-    width: 2048,
-    height: 1152,
+    width: TRAINING_WIDTH,
+    height: TRAINING_HEIGHT,
     lakes: [],
     walls: [],
-    playerSpawns: [
-      { x: 640, y: 440 },
-      { x: 560, y: 600 },
-      { x: 520, y: 320 },
-      { x: 420, y: 440 },
-      { x: 300, y: 680 },
-      { x: 280, y: 240 },
-    ],
-    botSpawns: [
-      { x: 1280, y: 440 },
-      { x: 1360, y: 600 },
-      { x: 1400, y: 320 },
-      { x: 1500, y: 440 },
-      { x: 1620, y: 680 },
-      { x: 1640, y: 240 },
-    ],
+    playerSpawns: trainingPlayerSpawns,
+    botSpawns: trainingBotSpawns,
   },
   {
     id: 'balanced-basin',
