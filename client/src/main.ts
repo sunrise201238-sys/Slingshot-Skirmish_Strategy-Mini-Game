@@ -79,6 +79,9 @@ const MATCH_CUT_OFF_TEXT: Partial<Record<OnlineStatus, string>> = {
 // showing it, and each Start New Game or Find Match rolls a map, which then
 // stands as preferredMapId.
 const RANDOM_MAP_VALUE = 'random';
+// After a roll the selector rests on a hidden twin of Random, so that picking
+// Random again is a change, and rolls again.
+const RANDOM_ROLLED_VALUE = 'random-rolled';
 let randomMapPick = false;
 let currentMode: GameMode = 'bot';
 let onlineClient: OnlineMatchClient | null = null;
@@ -110,7 +113,12 @@ const randomMapOption = document.createElement('option');
 randomMapOption.value = RANDOM_MAP_VALUE;
 randomMapOption.textContent = 'Random';
 randomMapOption.className = 'map-random';
-mapSelect.append(randomMapOption);
+const rolledRandomOption = document.createElement('option');
+rolledRandomOption.value = RANDOM_ROLLED_VALUE;
+rolledRandomOption.textContent = 'Random';
+rolledRandomOption.hidden = true;
+rolledRandomOption.disabled = true;
+mapSelect.append(randomMapOption, rolledRandomOption);
 for (const map of MAPS) {
   const option = document.createElement('option');
   option.value = map.id;
@@ -127,7 +135,7 @@ const drawRandomMap = (): MapDefinition => {
 };
 
 // The selector's value for the player's own pick: Random, or their map.
-const ownMapPick = (): string => (randomMapPick ? RANDOM_MAP_VALUE : preferredMapId);
+const ownMapPick = (): string => (randomMapPick ? RANDOM_ROLLED_VALUE : preferredMapId);
 
 const renderer = new Renderer(canvas, currentMap);
 const zoomLimits = renderer.getZoomLimits();
@@ -1446,7 +1454,7 @@ const rollRandomPick = () => {
   currentMap = drawRandomMap();
   preferredMapId = currentMap.id;
   renderer.setMap(currentMap);
-  mapSelect.value = RANDOM_MAP_VALUE;
+  mapSelect.value = RANDOM_ROLLED_VALUE;
   applyStageAspect(currentMap);
   updateZoomUi();
 };
@@ -1502,6 +1510,7 @@ mapSelect.addEventListener('change', () => {
   randomMapPick = mapSelect.value === RANDOM_MAP_VALUE;
   currentMap = randomMapPick ? drawRandomMap() : getMapById(mapSelect.value);
   preferredMapId = currentMap.id;
+  mapSelect.value = ownMapPick();
   renderer.setMap(currentMap);
   applyStageAspect(currentMap);
   isDragging = false;
