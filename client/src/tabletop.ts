@@ -201,9 +201,12 @@ const CROWN = 'M-2.2 1.3L-2.5 -1.4L-1 -0.3L0 -2.1L1 -0.3L2.5 -1.4L2.2 1.3Z';
 
 const KEEP_PLATE =
   'M-4.6 -5.8H4.6A1.2 1.2 0 0 1 5.8 -4.6V4.6A1.2 1.2 0 0 1 4.6 5.8H-4.6A1.2 1.2 0 0 1 -5.8 4.6V-4.6A1.2 1.2 0 0 1 -4.6 -5.8Z';
-const KEEP_TOWER =
-  'M-3.4 4.4V-1.5H-3.9V-3.9H-2.3V-2.7H-0.8V-3.9H0.8V-2.7H2.3V-3.9H3.9V-1.5H3.4V4.4Z';
-const KEEP_DOOR = 'M-1 4.4V2.4A1 1 0 0 1 1 2.4V4.4Z';
+// A chess rook: a notched crown, a waist and a stepped foot. Solid, with no
+// door: on a phone the whole token is about 30 pixels across, and a door
+// splits the foot into two legs that read as a W under the merlons.
+const KEEP_ROOK =
+  'M-3.5 -4.3H-2V-3.1H-0.75V-4.3H0.75V-3.1H2V-4.3H3.5V-2L2.35 -1.2L2.75 2.1H3.45V3.1H4V4.3' +
+  'H-4V3.1H-3.45V2.1H-2.75L-2.35 -1.2L-3.5 -2Z';
 
 const ARCHER_SCALE = 0.84;
 const ELITE_SWORD_SCALE = 0.92;
@@ -316,8 +319,7 @@ const TOKEN_ART: Record<string, TokenArt> = {
         width: 0.7,
         scale: 0.88,
       },
-      { d: KEEP_TOWER, fill: TABLETOP.goldInk, scale: 0.88 },
-      { d: KEEP_DOOR, fill: TABLETOP.goldLeaf, scale: 0.88 },
+      { d: KEEP_ROOK, fill: TABLETOP.goldInk },
     ],
   },
 };
