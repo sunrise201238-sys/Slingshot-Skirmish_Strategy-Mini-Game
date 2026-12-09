@@ -279,6 +279,7 @@ header h1 {
 
 .map-picker select option {
   color: var(--ink);
+  -webkit-text-fill-color: currentColor;
   background: var(--birch);
 }
 
@@ -316,6 +317,9 @@ header h1 {
 
 .map-select.is-random select {
   color: transparent;
+  /* WebKit paints text in this colour when it is set, as iOS does for a
+     disabled control; then the select's own text would show through. */
+  -webkit-text-fill-color: transparent;
 }
 
 /* Dimmed while a search runs or a match is on, the same in every browser.
