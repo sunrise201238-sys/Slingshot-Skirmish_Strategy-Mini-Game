@@ -41,7 +41,7 @@
             <span class="map-select__random" aria-hidden="true">Random</span>
           </div>
         </div>
-        <button id="fullscreen-btn" type="button" aria-label="Enter fullscreen">Fullscreen</button>
+        <button id="restart-btn" type="button">Start New Game</button>
       </header>
       <main>
         <section class="hud">
@@ -55,16 +55,14 @@
           </div>
         </section>
         <section id="board-wrapper">
-          <div class="board-controls" role="group" aria-label="Board controls">
+          <div class="board-controls" role="group" aria-label="Zoom controls">
             <div class="zoom-controls">
               <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
               <span id="zoom-indicator" aria-live="polite">100%</span>
               <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
               <button id="zoom-reset" type="button" aria-label="Reset zoom">Reset</button>
             </div>
-            <button id="restart-btn" type="button">Start New Game</button>
-            <!-- Shown only in fullscreen, which covers the header's Fullscreen. -->
-            <button id="fullscreen-exit" type="button" aria-label="Exit fullscreen">Exit</button>
+            <button id="fullscreen-toggle" type="button" aria-label="Enter fullscreen">Fullscreen</button>
           </div>
           <div id="board-stage">
             <div id="map-viewport">
