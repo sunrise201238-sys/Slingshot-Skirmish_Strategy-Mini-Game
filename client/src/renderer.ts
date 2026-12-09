@@ -52,6 +52,9 @@ interface RenderOptions {
   // Direct aim: draw the predicted landing straight from the launch power
   // (no slingshot aim curve) so the dot lands exactly under the pointer.
   skipAimCurve?: boolean;
+  // Chalked on the board in place of the round, such as why an online match
+  // stopped.
+  statusNotice?: string | null;
 }
 
 const LOUPE_CSS_RADIUS = 58;
@@ -390,7 +393,7 @@ export class Renderer {
         this.drawFogMask(this.fogState);
       }
       this.drawDragIndicator(state, options);
-      this.drawStatus(state);
+      this.drawStatus(options.statusNotice ?? this.composeStatus(state));
       // Over the status line and the aim line, so a piece's health always reads.
       this.drawUnitMarks(state, shown);
       if (options.showLoupe && this.loupeTip) {
@@ -1392,9 +1395,8 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawStatus(state: GameState): void {
+  private drawStatus(message: string): void {
     const { ctx } = this;
-    const message = this.composeStatus(state);
     const k = this.decorScale();
     ctx.save();
     ctx.font = `700 ${Math.round(38 * k)}px ${STATUS_FONT_FAMILY}`;

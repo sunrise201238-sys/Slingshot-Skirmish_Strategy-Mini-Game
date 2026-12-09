@@ -70,6 +70,11 @@ let currentMap = getMapById(DEFAULT_MAP_ID);
 // pick instead; once the player leaves that match, the board, the selector and
 // their next queue go back to their own pick.
 let preferredMapId = currentMap.id;
+// What the status line and the board say when an online match is cut off.
+const MATCH_CUT_OFF_TEXT: Partial<Record<OnlineStatus, string>> = {
+  'opponent-left': 'Opponent disconnected',
+  disconnected: 'Connection lost',
+};
 // Random heads the map list. While it is the player's pick, the selector keeps
 // showing it, and each Start New Game or Find Match rolls a map, which then
 // stands as preferredMapId.
@@ -376,6 +381,13 @@ const renderScene = () => {
     dragOrigin: aimPreview?.origin ?? null,
     dragCurrent: aimPreview?.current ?? null,
     skipAimCurve: true,
+    // A match cut off by a lost connection: the board says so, as the status
+    // line does, instead of naming a round that will not go on. A result
+    // already chalked stays.
+    statusNotice:
+      currentState.mode === 'online' && currentState.winner === null
+        ? MATCH_CUT_OFF_TEXT[onlineStatus]
+        : null,
   });
 };
 
@@ -1344,6 +1356,7 @@ const ensureOnlineClient = (): OnlineMatchClient => {
         refreshOnlineReadyState();
       }
       updateUi(currentState);
+      renderScene();
     },
     onMatchFound: ({ team, mapId }) => {
       onlineTeam = team;
@@ -2228,10 +2241,8 @@ function updateUi(state: GameState): void {
           phaseText = 'Searching for opponent…';
           break;
         case 'opponent-left':
-          phaseText = 'Opponent disconnected';
-          break;
         case 'disconnected':
-          phaseText = 'Connection lost';
+          phaseText = MATCH_CUT_OFF_TEXT[onlineStatus] ?? '';
           break;
         case 'error':
           phaseText = onlineStatusMessage ?? 'Matchmaking error';
