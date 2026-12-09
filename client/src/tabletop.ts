@@ -24,8 +24,8 @@ export const TABLETOP = {
   birchGrain: '#c49a63',
   teak: '#a87443',
   teakGrain: '#6e4520',
-  ebony: '#2a221d',
-  ebonyGrain: '#625143',
+  bloodwood: '#8c2622',
+  bloodwoodGrain: '#551210',
   ivory: '#f8eedb',
   ivoryGrain: '#cfb38b',
   purpleheart: '#6d3358',
@@ -144,7 +144,7 @@ interface Wood {
 
 const BIRCH: Wood = { face: TABLETOP.birch, grain: TABLETOP.birchGrain, grainAlpha: 0.6 };
 const TEAK: Wood = { face: TABLETOP.teak, grain: TABLETOP.teakGrain, grainAlpha: 0.7 };
-const EBONY: Wood = { face: TABLETOP.ebony, grain: TABLETOP.ebonyGrain, grainAlpha: 0.85 };
+const BLOODWOOD: Wood = { face: TABLETOP.bloodwood, grain: TABLETOP.bloodwoodGrain, grainAlpha: 0.75 };
 const IVORY: Wood = {
   face: TABLETOP.ivory,
   grain: TABLETOP.ivoryGrain,
@@ -237,11 +237,11 @@ const ELITE_SWORD_SCALE = 0.92;
 
 // Each piece that moves has its own face and its own emblem, so the roles
 // tell apart across the table before the emblems can be read: birch with a
-// sword, teak with a bow, ebony with a flame, and ivory ringed in
-// purpleheart with crossed gold swords. The ivory is the brightest, as the
-// perfect soldier plays on a big map where every piece is drawn small. The
-// rim is the team colour. Base and VIP keep their gold faces, on the square
-// plinth of a piece that never moves.
+// sword, teak with a bow, crimson bloodwood with a flame, and ivory ringed
+// in purpleheart with crossed gold swords. The ivory is the brightest, as
+// the perfect soldier plays on a big map where every piece is drawn small.
+// The rim is the team colour. Base and VIP keep their gold faces, on the
+// square plinth of a piece that never moves.
 const TOKEN_ART: Record<string, TokenArt> = {
   soldier: {
     face: [
@@ -262,7 +262,7 @@ const TOKEN_ART: Record<string, TokenArt> = {
   },
   mage: {
     face: [
-      ...woodFace(EBONY),
+      ...woodFace(BLOODWOOD),
       { d: FLAME, fill: TABLETOP.flame },
       { d: FLAME_CORE, fill: TABLETOP.flameCore },
     ],
