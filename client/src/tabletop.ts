@@ -138,23 +138,13 @@ interface Wood {
   face: string;
   grain: string;
   grainAlpha: number;
-  /** A light ring round a dark face: without one, dark pieces look smaller than light ones. */
+  /** A light ring round the face, where it meets the rim. */
   inlay?: string;
 }
 
 const BIRCH: Wood = { face: TABLETOP.birch, grain: TABLETOP.birchGrain, grainAlpha: 0.6 };
-const TEAK: Wood = {
-  face: TABLETOP.teak,
-  grain: TABLETOP.teakGrain,
-  grainAlpha: 0.7,
-  inlay: TABLETOP.inlay,
-};
-const EBONY: Wood = {
-  face: TABLETOP.ebony,
-  grain: TABLETOP.ebonyGrain,
-  grainAlpha: 0.85,
-  inlay: TABLETOP.inlay,
-};
+const TEAK: Wood = { face: TABLETOP.teak, grain: TABLETOP.teakGrain, grainAlpha: 0.7 };
+const EBONY: Wood = { face: TABLETOP.ebony, grain: TABLETOP.ebonyGrain, grainAlpha: 0.85 };
 const PURPLEHEART: Wood = {
   face: TABLETOP.purpleheart,
   grain: TABLETOP.purpleheartGrain,
@@ -221,10 +211,9 @@ const ELITE_SWORD_SCALE = 0.92;
 // Each piece that moves has its own wood, from light to dark, and its own
 // emblem, so the roles tell apart across the table before the emblems can
 // be read: birch with a sword, teak with a bow, ebony with a flame, and
-// purpleheart with crossed gold swords. The darker woods have a light ring
-// round the face, so they don't look smaller than the birch. The rim is the
-// team colour. Base and VIP keep their gold faces, on the square plinth of a
-// piece that never moves.
+// purpleheart, ringed in a light inlay, with crossed gold swords. The rim is
+// the team colour. Base and VIP keep their gold faces, on the square plinth
+// of a piece that never moves.
 const TOKEN_ART: Record<string, TokenArt> = {
   soldier: {
     face: [
