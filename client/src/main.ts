@@ -44,6 +44,7 @@ const joystickDirDecButton = document.getElementById('joystick-dir-dec') as HTML
 const joystickDirIncButton = document.getElementById('joystick-dir-inc') as HTMLButtonElement;
 const joystickPowDecButton = document.getElementById('joystick-pow-dec') as HTMLButtonElement;
 const joystickPowIncButton = document.getElementById('joystick-pow-inc') as HTMLButtonElement;
+const joystickPowZeroButton = document.getElementById('joystick-pow-zero') as HTMLButtonElement;
 const ZOOM_STEP = 1.2;
 const DRAG_INPUT_MULTIPLIER = 1.35;
 // Portrait fullscreen rotates the landscape board 90deg counter-clockwise (the
@@ -893,6 +894,12 @@ const nudgeJoystickPower = (delta: number): void => {
   renderScene();
 };
 
+// Straight to 0%. Like − at the bottom, that clears the aim, but the direction
+// stays, so + brings the aim back at 1% pointing the same way.
+const zeroJoystickPower = (): void => {
+  nudgeJoystickPower(-joystickPower);
+};
+
 const getJoystickActionVector = (): Vector | null => {
   if (!engine.canPlayerAct()) {
     return null;
@@ -1025,6 +1032,7 @@ function updateFireControlUi(): void {
   joystickDirIncButton.disabled = nudgeDisabled;
   joystickPowDecButton.disabled = nudgeDisabled;
   joystickPowIncButton.disabled = nudgeDisabled;
+  joystickPowZeroButton.disabled = nudgeDisabled;
   // Don't reflow mid-drag: the controls keep a stable size while aiming.
   if (isBoardFullscreen() && joystickPointerId === null) {
     updateFullscreenSizing();
@@ -2108,10 +2116,28 @@ const bindRepeatPress = (button: HTMLButtonElement, action: () => void): void =>
   });
 };
 
+// A key that acts once, as it is pressed. Like the keys that repeat, it acts
+// on pointerdown, which also keeps it from taking focus from the board.
+const bindPress = (button: HTMLButtonElement, action: () => void): void => {
+  button.addEventListener('pointerdown', (event) => {
+    if (button.disabled) {
+      return;
+    }
+    event.preventDefault();
+    action();
+  });
+  button.addEventListener('click', (event) => {
+    if (event.detail === 0 && !button.disabled) {
+      action();
+    }
+  });
+};
+
 bindRepeatPress(joystickDirDecButton, () => nudgeJoystickAngle(-JOYSTICK_ANGLE_STEP_DEG));
 bindRepeatPress(joystickDirIncButton, () => nudgeJoystickAngle(JOYSTICK_ANGLE_STEP_DEG));
 bindRepeatPress(joystickPowDecButton, () => nudgeJoystickPower(-JOYSTICK_POWER_STEP));
 bindRepeatPress(joystickPowIncButton, () => nudgeJoystickPower(JOYSTICK_POWER_STEP));
+bindPress(joystickPowZeroButton, zeroJoystickPower);
 
 function toWorldPoint(event: PointerEvent | WheelEvent): Vector {
   return toWorldPointFromClient(event.clientX, event.clientY);

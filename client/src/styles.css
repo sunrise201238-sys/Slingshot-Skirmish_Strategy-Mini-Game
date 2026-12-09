@@ -785,6 +785,28 @@ body.board-fullscreen-active .joystick-popup {
   cursor: not-allowed;
 }
 
+/* A digit reads larger than the − and + beside it at the same size. */
+#joystick-pow-zero {
+  font-size: 1rem;
+}
+
+/* Five keys and two labels take about 330px. On the narrowest phones the
+   keys close up a little, so the row still fits on one line. */
+@media (max-width: 22em) {
+  .joystick-fine {
+    gap: 0.3rem;
+  }
+
+  .joystick-fine__label:not(:first-child) {
+    margin-left: 0.3rem;
+  }
+
+  .joystick-fine__btn {
+    min-width: 2.55rem;
+    padding-inline: 0.5rem;
+  }
+}
+
 /* Fire's plate is styled with Start New Game's, above. Its word is engraved
    in spaced capitals after a crosshair. */
 #joystick-fire-btn {
