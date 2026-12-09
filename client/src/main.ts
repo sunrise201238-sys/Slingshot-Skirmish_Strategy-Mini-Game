@@ -10,6 +10,7 @@ import type { GameMode, GameState, MapDefinition, TeamId, UnitState, Vector } fr
 const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
 const restartButton = document.getElementById('restart-btn') as HTMLButtonElement;
 const mapSelect = document.getElementById('map-select') as HTMLSelectElement;
+const mapSelectBox = document.getElementById('map-select-box') as HTMLDivElement;
 const roundLabel = document.getElementById('round-label') as HTMLSpanElement;
 const phaseLabel = document.getElementById('phase-label') as HTMLSpanElement;
 const playerList = document.getElementById('player-units') as HTMLUListElement;
@@ -76,13 +77,13 @@ const MATCH_CUT_OFF_TEXT: Partial<Record<OnlineStatus, string>> = {
   'opponent-left': 'Opponent disconnected',
   disconnected: 'Connection lost',
 };
-// Random heads the map list. While it is the player's pick, the selector keeps
-// showing it, and each Start New Game or Find Match rolls a map, which then
-// stands as preferredMapId.
+// Random heads the map list. While it is the player's pick, each Start New
+// Game or Find Match rolls a map, which then stands as preferredMapId. The
+// selector rests on that map, a real option, so that picking Random again is a
+// change and rolls again, and the word Random is shown over the selector (see
+// .map-select in styles.css). A hidden option can't stand in: iPhones list
+// hidden options too.
 const RANDOM_MAP_VALUE = 'random';
-// After a roll the selector rests on a hidden twin of Random, so that picking
-// Random again is a change, and rolls again.
-const RANDOM_ROLLED_VALUE = 'random-rolled';
 let randomMapPick = false;
 let currentMode: GameMode = 'bot';
 let onlineClient: OnlineMatchClient | null = null;
@@ -114,12 +115,7 @@ const randomMapOption = document.createElement('option');
 randomMapOption.value = RANDOM_MAP_VALUE;
 randomMapOption.textContent = 'Random';
 randomMapOption.className = 'map-random';
-const rolledRandomOption = document.createElement('option');
-rolledRandomOption.value = RANDOM_ROLLED_VALUE;
-rolledRandomOption.textContent = 'Random';
-rolledRandomOption.hidden = true;
-rolledRandomOption.disabled = true;
-mapSelect.append(randomMapOption, rolledRandomOption);
+mapSelect.append(randomMapOption);
 for (const map of MAPS) {
   const option = document.createElement('option');
   option.value = map.id;
@@ -134,9 +130,6 @@ const drawRandomMap = (): MapDefinition => {
   const pool = MAPS.filter((map) => map.id !== currentMap.id);
   return pool[Math.floor(Math.random() * pool.length)] ?? currentMap;
 };
-
-// The selector's value for the player's own pick: Random, or their map.
-const ownMapPick = (): string => (randomMapPick ? RANDOM_ROLLED_VALUE : preferredMapId);
 
 const renderer = new Renderer(canvas, currentMap);
 const zoomLimits = renderer.getZoomLimits();
@@ -1361,7 +1354,7 @@ const ensureOnlineClient = (): OnlineMatchClient => {
         // Out of a match, the selector shows this player's own pick, Random or
         // the map Find Match searches with, even while the board still shows
         // the opponent's map from the match just played.
-        mapSelect.value = ownMapPick();
+        mapSelect.value = preferredMapId;
         onlinePendingAction = false;
         onlineReadyTurn = -1;
         lastReportedTurn = -1;
@@ -1445,7 +1438,7 @@ const ensureOnlineClient = (): OnlineMatchClient => {
 // Put the board and the selector back on the player's own pick. Returns true if
 // the map changed; the caller then starts a game on it.
 const restorePreferredMap = (): boolean => {
-  mapSelect.value = ownMapPick();
+  mapSelect.value = preferredMapId;
   if (currentMap.id === preferredMapId) {
     return false;
   }
@@ -1462,7 +1455,7 @@ const rollRandomPick = () => {
   currentMap = drawRandomMap();
   preferredMapId = currentMap.id;
   renderer.setMap(currentMap);
-  mapSelect.value = RANDOM_ROLLED_VALUE;
+  mapSelect.value = currentMap.id;
   applyStageAspect(currentMap);
   updateZoomUi();
 };
@@ -1518,7 +1511,7 @@ mapSelect.addEventListener('change', () => {
   randomMapPick = mapSelect.value === RANDOM_MAP_VALUE;
   currentMap = randomMapPick ? drawRandomMap() : getMapById(mapSelect.value);
   preferredMapId = currentMap.id;
-  mapSelect.value = ownMapPick();
+  mapSelect.value = preferredMapId;
   renderer.setMap(currentMap);
   applyStageAspect(currentMap);
   isDragging = false;
@@ -2242,6 +2235,9 @@ function rotateScreenVectorToWorld(vector: Vector): Vector {
 
 function updateUi(state: GameState): void {
   applyAimResetForTurn(state);
+  // Random shows over the selector while it is this player's pick, but not in
+  // a match, where the selector names the map in play.
+  mapSelectBox.classList.toggle('is-random', randomMapPick && onlineStatus !== 'matched');
   const activeUnit = getActiveUnit(state);
   roundLabel.textContent = `Round ${state.round}`;
   setActiveModeButton(state.mode);

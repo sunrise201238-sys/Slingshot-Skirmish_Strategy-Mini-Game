@@ -288,6 +288,44 @@ header h1 {
   font-weight: 700;
 }
 
+/* While Random is the player's pick, the select rests on the map it rolled
+   (see RANDOM_MAP_VALUE in main.ts). Its own text is hidden and the word
+   Random stands in, set like the select's text and letting taps through. */
+.map-select {
+  position: relative;
+  display: grid;
+}
+
+.map-select__random {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  /* The select's padding, inside its 2px border. */
+  padding: 0 calc(2.4rem + 2px) 0 calc(0.85rem + 2px);
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.map-select.is-random .map-select__random {
+  display: flex;
+}
+
+.map-select.is-random select {
+  color: transparent;
+}
+
+/* Dimmed while a search runs or a match is on, the same in every browser.
+   Over the dark header the dimmed text stays near full ink, so the word
+   Random laid over it needs no dimming of its own. */
+.map-picker select:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
 /* Start New Game and Fire are engraved brass plates, screwed down at their
    corners like the plinths of the base and the VIP. Disabled, the brass is
    tarnished. */
