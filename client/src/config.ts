@@ -70,7 +70,7 @@ export const UNIT_DEFINITIONS: UnitDefinition[] = [
     id: 'perfect-soldier',
     name: 'Perfect Soldier',
     color: '#c084fc',
-    radius: 16,
+    radius: 20,
     maxHp: 300,
     collideDamage: 20,
     knockback: 500,
