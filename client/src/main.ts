@@ -164,7 +164,12 @@ const prefersPseudoFullscreen = (() => {
 // viewport-fit=cover. Tell the CSS how tall the status bar is, for --safe-top:
 // on an iPhone with a notch or Dynamic Island about 50px, down to the island's
 // lower edge, and 20px on the others, in portrait only (landscape hides it);
-// on an iPad 24px either way. A Safari web app on a Mac is standalone too, but
+// on an iPad 24px either way. The app runs down to the bottom edge as well,
+// where a swipe on the home indicator opens the app switcher, so the same goes
+// for --safe-bottom: Apple's inset for the indicator, 34px in portrait and
+// 21px in landscape on an iPhone with a notch or island (the others have a
+// home button instead), and 20px on an iPad (one with a home button just gets
+// a little room to spare). A Safari web app on a Mac is standalone too, but
 // has no status bar over it.
 {
   const userAgent = navigator.userAgent ?? '';
@@ -180,6 +185,8 @@ const prefersPseudoFullscreen = (() => {
     const root = document.documentElement.style;
     root.setProperty('--ios-status-bar-portrait', isiPad ? '24px' : notched ? '50px' : '20px');
     root.setProperty('--ios-status-bar-landscape', isiPad ? '24px' : '0px');
+    root.setProperty('--ios-home-indicator-portrait', isiPad ? '20px' : notched ? '34px' : '0px');
+    root.setProperty('--ios-home-indicator-landscape', isiPad ? '20px' : notched ? '21px' : '0px');
   }
 }
 
@@ -288,7 +295,10 @@ const updateFullscreenSizing = () => {
   boardStage.style.removeProperty('--board-rotated-shift');
   renderer.setWidthOverride(null);
   const controlsHeight = Math.ceil(fireControls?.getBoundingClientRect().height ?? 0);
-  const fullscreenChromeReserve = 64;
+  // The stage's padding above, its gap and some air, and its padding below,
+  // which grows where the controls have to keep clear of the home indicator.
+  const padBottom = parseFloat(getComputedStyle(boardStage).paddingBottom) || 0;
+  const fullscreenChromeReserve = 42 + padBottom;
   const adjustedViewportHeight = Math.max(1, viewportHeight - controlsHeight - fullscreenChromeReserve);
   const viewportAspect = viewportWidth / adjustedViewportHeight;
   let targetWidth = viewportWidth;
