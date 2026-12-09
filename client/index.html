@@ -29,6 +29,14 @@
         <div class="map-picker">
           <label for="map-select">Map</label>
           <div id="map-select-box" class="map-select">
+            <button id="map-dice" class="map-select__dice" type="button" aria-label="Pick a random map" title="Pick a random map">
+              <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true">
+                <rect x="1.5" y="1.5" width="13" height="13" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+                <circle cx="5.2" cy="5.2" r="1.35" fill="currentColor" />
+                <circle cx="8" cy="8" r="1.35" fill="currentColor" />
+                <circle cx="10.8" cy="10.8" r="1.35" fill="currentColor" />
+              </svg>
+            </button>
             <select id="map-select" aria-label="Choose battlefield"></select>
             <span class="map-select__random" aria-hidden="true">Random</span>
           </div>

@@ -11,6 +11,7 @@ const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
 const restartButton = document.getElementById('restart-btn') as HTMLButtonElement;
 const mapSelect = document.getElementById('map-select') as HTMLSelectElement;
 const mapSelectBox = document.getElementById('map-select-box') as HTMLDivElement;
+const mapDiceButton = document.getElementById('map-dice') as HTMLButtonElement;
 const roundLabel = document.getElementById('round-label') as HTMLSpanElement;
 const phaseLabel = document.getElementById('phase-label') as HTMLSpanElement;
 const playerList = document.getElementById('player-units') as HTMLUListElement;
@@ -1583,6 +1584,23 @@ mapSelect.addEventListener('change', () => {
   engine.startNewGame(currentMap, currentMode);
 });
 
+// The dice picks a map outright, as if it were chosen from the list, so the
+// selector then names it. Random in the list stays as it is: a pick that
+// rolls again at each new game or search, which online play relies on.
+mapDiceButton.addEventListener('click', () => {
+  if (mapSelect.disabled) {
+    return;
+  }
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    mapDiceButton.querySelector('svg')?.animate(
+      [{ transform: 'rotate(-200deg) scale(0.8)' }, { transform: 'none' }],
+      { duration: 420, easing: 'ease-out' },
+    );
+  }
+  mapSelect.value = drawRandomMap().id;
+  mapSelect.dispatchEvent(new Event('change'));
+});
+
 modeButtons.forEach((button) => {
   button.addEventListener('click', () => {
     const mode = button.dataset.mode as GameMode | undefined;
@@ -2279,6 +2297,7 @@ function updateUi(state: GameState): void {
   if (state.mode === 'online') {
     const lockMap: readonly OnlineStatus[] = ['connecting', 'queued', 'matched'];
     mapSelect.disabled = lockMap.includes(onlineStatus);
+    mapDiceButton.disabled = mapSelect.disabled;
     restartButton.textContent =
       onlineStatus === 'queued' || onlineStatus === 'connecting'
         ? 'Cancel Search'
@@ -2325,6 +2344,7 @@ function updateUi(state: GameState): void {
     }
   } else {
     mapSelect.disabled = false;
+    mapDiceButton.disabled = false;
     restartButton.textContent = 'Start New Game';
     if (state.winner !== null) {
       phaseText =
