@@ -80,7 +80,7 @@ export const UNIT_DEFINITIONS: UnitDefinition[] = [
     projectile: {
       speed: 780,
       radius: 8,
-      maxDistance: 750,
+      maxDistance: 375,
       damage: 30,
       knockback: 180,
       color: 'rgba(221,214,254,0.95)',
