@@ -51,18 +51,23 @@
   --birch: #f0dcb2;
   --pill-edge: #8a6a48;
   /* Wooden controls: birch, and walnut for the one that is on. The grain is
-     a seamless 320px tile. */
+     fourteen fine, faint lines, no two alike, on a seamless 600 x 48 tile
+     repeated at its own size, under a soft varnish sheen. */
   --wood-birch:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='44' viewBox='0 0 320 44'%3E%3Cg fill='none' stroke='%23c49a63' stroke-linecap='round'%3E%3Cpath d='M0 9 Q80 5 160 9 T320 9' stroke-width='1' opacity='0.55'/%3E%3Cpath d='M0 19 Q80 16 160 19 T320 19' stroke-width='0.8' opacity='0.42'/%3E%3Cpath d='M0 29 Q80 24 160 29 T320 29' stroke-width='1' opacity='0.5'/%3E%3Cpath d='M0 38 Q80 35 160 38 T320 38' stroke-width='0.7' opacity='0.38'/%3E%3C/g%3E%3C/svg%3E") 0 50% / 320px 100% repeat-x,
-    linear-gradient(180deg, #f8e9c9, #ebd3a5);
+    radial-gradient(130% 95% at 50% -15%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='48' viewBox='0 0 600 48'%3E%3Cg fill='none' stroke='%23a8794a' stroke-linecap='round'%3E%3Cpath d='M0 2.6 Q150 0.8 300 2.6 T600 2.6' stroke-width='0.89' opacity='0.16'/%3E%3Cpath d='M0 5.5 Q150 3.7 300 5.5 T600 5.5' stroke-width='0.51' opacity='0.32'/%3E%3Cpath d='M0 9.8 Q150 10.9 300 9.8 T600 9.8' stroke-width='0.59' opacity='0.12'/%3E%3Cpath d='M0 11.8 Q150 10.8 300 11.8 T600 11.8' stroke-width='0.71' opacity='0.32'/%3E%3Cpath d='M0 16.0 Q150 14.5 300 16.0 T600 16.0' stroke-width='0.48' opacity='0.19'/%3E%3Cpath d='M0 18.9 Q150 16.9 300 18.9 T600 18.9' stroke-width='0.69' opacity='0.18'/%3E%3Cpath d='M0 21.4 Q150 23.1 300 21.4 T600 21.4' stroke-width='0.61' opacity='0.25'/%3E%3Cpath d='M0 25.6 Q150 23.4 300 25.6 T600 25.6' stroke-width='0.56' opacity='0.21'/%3E%3Cpath d='M0 27.8 Q150 29.6 300 27.8 T600 27.8' stroke-width='0.78' opacity='0.24'/%3E%3Cpath d='M0 31.9 Q150 33.8 300 31.9 T600 31.9' stroke-width='0.68' opacity='0.11'/%3E%3Cpath d='M0 34.4 Q150 32.2 300 34.4 T600 34.4' stroke-width='0.52' opacity='0.32'/%3E%3Cpath d='M0 37.6 Q150 39.2 300 37.6 T600 37.6' stroke-width='0.48' opacity='0.25'/%3E%3Cpath d='M0 41.6 Q150 43.0 300 41.6 T600 41.6' stroke-width='0.67' opacity='0.16'/%3E%3Cpath d='M0 45.7 Q150 46.6 300 45.7 T600 45.7' stroke-width='0.57' opacity='0.11'/%3E%3C/g%3E%3C/svg%3E")
+      0 0 / 600px 48px repeat,
+    linear-gradient(180deg, #f6e3bd, #e6cb98);
   --wood-walnut:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='44' viewBox='0 0 320 44'%3E%3Cg fill='none' stroke='%232a190d' stroke-linecap='round'%3E%3Cpath d='M0 9 Q80 5 160 9 T320 9' stroke-width='1' opacity='0.61'/%3E%3Cpath d='M0 19 Q80 16 160 19 T320 19' stroke-width='0.8' opacity='0.46'/%3E%3Cpath d='M0 29 Q80 24 160 29 T320 29' stroke-width='1' opacity='0.55'/%3E%3Cpath d='M0 38 Q80 35 160 38 T320 38' stroke-width='0.7' opacity='0.42'/%3E%3C/g%3E%3C/svg%3E") 0 50% / 320px 100% repeat-x,
-    linear-gradient(180deg, #70492b, #4e311b);
-  --wood-edge: #5a3a22;
+    radial-gradient(130% 95% at 50% -15%, rgba(255, 225, 180, 0.18), rgba(255, 225, 180, 0) 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='48' viewBox='0 0 600 48'%3E%3Cg fill='none' stroke='%231c1009' stroke-linecap='round'%3E%3Cpath d='M0 3.4 Q150 1.3 300 3.4 T600 3.4' stroke-width='0.86' opacity='0.27'/%3E%3Cpath d='M0 5.3 Q150 6.2 300 5.3 T600 5.3' stroke-width='0.70' opacity='0.28'/%3E%3Cpath d='M0 10.0 Q150 7.7 300 10.0 T600 10.0' stroke-width='0.58' opacity='0.37'/%3E%3Cpath d='M0 12.3 Q150 14.8 300 12.3 T600 12.3' stroke-width='0.76' opacity='0.50'/%3E%3Cpath d='M0 16.1 Q150 18.6 300 16.1 T600 16.1' stroke-width='0.52' opacity='0.50'/%3E%3Cpath d='M0 19.6 Q150 18.5 300 19.6 T600 19.6' stroke-width='0.46' opacity='0.32'/%3E%3Cpath d='M0 22.3 Q150 21.0 300 22.3 T600 22.3' stroke-width='0.64' opacity='0.18'/%3E%3Cpath d='M0 26.1 Q150 28.0 300 26.1 T600 26.1' stroke-width='0.51' opacity='0.25'/%3E%3Cpath d='M0 29.7 Q150 28.1 300 29.7 T600 29.7' stroke-width='0.88' opacity='0.37'/%3E%3Cpath d='M0 31.7 Q150 33.3 300 31.7 T600 31.7' stroke-width='0.67' opacity='0.27'/%3E%3Cpath d='M0 36.3 Q150 37.2 300 36.3 T600 36.3' stroke-width='0.54' opacity='0.19'/%3E%3Cpath d='M0 38.2 Q150 37.2 300 38.2 T600 38.2' stroke-width='0.50' opacity='0.31'/%3E%3Cpath d='M0 42.0 Q150 40.2 300 42.0 T600 42.0' stroke-width='0.88' opacity='0.50'/%3E%3Cpath d='M0 45.0 Q150 44.1 300 45.0 T600 45.0' stroke-width='0.62' opacity='0.23'/%3E%3C/g%3E%3C/svg%3E")
+      0 0 / 600px 48px repeat,
+    linear-gradient(180deg, #6e472a, #4c2f1a);
+  --wood-edge: #6b4a2e;
   --wood-edge-dark: #24160d;
   --wood-raised:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -2px 0 rgba(122, 77, 11, 0.2),
-    0 2px 0 #24160d, 0 3px 8px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -2px 2px rgba(122, 77, 11, 0.18),
+    0 2px 0 #3a2414, 0 4px 9px rgba(0, 0, 0, 0.35);
   --wood-sunk:
     inset 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 230, 190, 0.12),
     0 1px 0 rgba(255, 255, 255, 0.06);
