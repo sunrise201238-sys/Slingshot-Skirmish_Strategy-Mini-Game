@@ -472,8 +472,9 @@ let nativeRequestsPending = 0;
 let nativeRequestCancelled = false;
 // Whether the page is leaving native fullscreen that the board no longer
 // wanted: asked and waiting on the browser, or left and waiting for the
-// fullscreenchange. Fullscreen pressed before then lays the board out alone,
-// as after a refusal, and native fullscreen ending doesn't take it back out.
+// fullscreenchange. Fullscreen pressed meanwhile isn't undone when that
+// change comes: while asked, the board is laid out alone, as after a
+// refusal; once left, the press asks for native fullscreen again.
 // The browser leaving at the same moment (Esc, the back gesture) can't be
 // told apart, so the board then stays laid out until Exit or Escape.
 let nativeExitByPage: 'none' | 'asked' | 'left' = 'none';
@@ -672,17 +673,18 @@ const exitBoardFullscreen = async (): Promise<void> => {
   fullscreenPresses += 1;
   const press = fullscreenPresses;
   if (isNativeFullscreen()) {
-    // Leave native fullscreen first. handleFullscreenChange takes the board
-    // out once the browser has, so the windowed page is never drawn at
-    // fullscreen size, and the pill still reads Exit until then.
+    // Leave native fullscreen first, so the windowed page is never drawn at
+    // fullscreen size and the pill still reads Exit until then. The board
+    // comes out below, or in handleFullscreenChange if its event is first.
     await exitNativeFullscreen();
     if (press !== fullscreenPresses) {
       return;
     }
   }
-  // Already done if the browser has left. Otherwise there was no native
-  // fullscreen, or the request is still pending (handleFullscreenChange
-  // leaves native fullscreen again when it lands), or the browser stayed.
+  // Nothing left to do if handleFullscreenChange took the board out first.
+  // Otherwise the browser has left, or there was no native fullscreen, or
+  // the request is still pending (handleFullscreenChange leaves native
+  // fullscreen again when it lands), or the browser stayed.
   exitPseudoFullscreen();
 };
 
@@ -1248,11 +1250,12 @@ document.addEventListener('webkitfullscreenerror', () => {
     nativeRequestRefused();
   }
 });
-// A refused native request needs nothing: the board is already laid out
-// fullscreen by then. In native fullscreen Escape is the browser's, and the
-// board leaves when the browser does. While the page is leaving native
-// fullscreen itself, the browser leaving can't be told from that, so an
-// Escape that still reaches the page takes the board out at once.
+// Escape takes the board out when the page isn't in native fullscreen (the
+// browser refused, or it was never asked). In native fullscreen Escape is
+// the browser's, and the board leaves when the browser does. While the page
+// is leaving native fullscreen itself, the browser leaving can't be told
+// from that, so an Escape that still reaches the page takes the board out
+// at once.
 document.addEventListener('keydown', (event) => {
   if (
     event.key === 'Escape' &&
