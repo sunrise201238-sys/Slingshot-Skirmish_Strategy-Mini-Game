@@ -82,7 +82,7 @@ interface TokenArt {
   rim?: TokenOp[];
   /** Upright on screen. */
   face: TokenOp[];
-  /** Over the face, turned to point at the enemy side. */
+  /** Over the face, turned to point at the enemy side. No piece has one now. */
   aimed?: TokenOp[];
 }
 
@@ -209,6 +209,30 @@ const KEEP_ROOK =
   'H-4V3.1H-3.45V2.1H-2.75L-2.35 -1.2L-3.5 -2Z';
 
 const ARCHER_SCALE = 0.84;
+
+// The archer's bow and arrow lie on the soldier's sword diagonal, pointing up
+// and to the right, in chalk outlined in ink: ink alone sinks into the dark
+// teak. Every part is drawn wider in ink first, then in chalk over it.
+const BOW_PARTS: Array<{ d: string; width: number; filled?: boolean }> = [
+  { d: BOW, width: 2.15 },
+  { d: BOW_STRING, width: 0.8 },
+  { d: ARROW_SHAFT, width: 1.4 },
+  { d: ARROW_HEAD, width: 0.6, filled: true },
+  { d: ARROW_FLETCHING, width: 1.15 },
+];
+const BOW_OUTLINE = 1.1;
+
+function bowOps(color: string, widen: number): TokenOp[] {
+  return BOW_PARTS.map((part) => ({
+    d: part.d,
+    ...(part.filled ? { fill: color } : {}),
+    stroke: color,
+    width: part.width + widen,
+    round: true,
+    rotate: -45,
+    scale: ARCHER_SCALE,
+  }));
+}
 const ELITE_SWORD_SCALE = 0.92;
 
 // Each piece that moves has its own face and its own emblem, so the roles
@@ -234,27 +258,7 @@ const TOKEN_ART: Record<string, TokenArt> = {
     ],
   },
   archer: {
-    face: woodFace(TEAK),
-    aimed: [
-      { d: BOW, stroke: TABLETOP.inkDeep, width: 2.15, round: true, scale: ARCHER_SCALE },
-      { d: BOW_STRING, stroke: TABLETOP.inkDeep, width: 0.8, round: true, scale: ARCHER_SCALE },
-      { d: ARROW_SHAFT, stroke: TABLETOP.inkDeep, width: 1.4, round: true, scale: ARCHER_SCALE },
-      {
-        d: ARROW_HEAD,
-        fill: TABLETOP.inkDeep,
-        stroke: TABLETOP.inkDeep,
-        width: 0.6,
-        round: true,
-        scale: ARCHER_SCALE,
-      },
-      {
-        d: ARROW_FLETCHING,
-        stroke: TABLETOP.inkDeep,
-        width: 1.15,
-        round: true,
-        scale: ARCHER_SCALE,
-      },
-    ],
+    face: [...woodFace(TEAK), ...bowOps(TABLETOP.inkDeep, BOW_OUTLINE), ...bowOps(TABLETOP.chalk, 0)],
   },
   mage: {
     face: [

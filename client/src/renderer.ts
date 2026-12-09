@@ -909,8 +909,9 @@ export class Renderer {
   }
 
   /**
-   * A unit's wooden token, kept upright on screen. Archers turn their bow to
-   * the enemy side: +x for team one and -x for team two, in world terms.
+   * A unit's wooden token, kept upright on screen. An aimed emblem (no piece
+   * has one now) turns to the enemy side: +x for team one and -x for team
+   * two, in world terms.
    */
   private drawToken(unit: UnitState, alpha: number): void {
     const { ctx } = this;
