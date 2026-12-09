@@ -43,6 +43,10 @@
   /* What the home indicator takes off the bottom, where a swipe opens the app
      switcher, worked out the same way. */
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--ios-home-indicator-landscape, 0px));
+  /* Air between that and the fullscreen fire controls; more in portrait, where
+     a thumb on the Fire plate sits right above the home indicator and the
+     board has height to spare. */
+  --fire-clearance: 0.5rem;
   color-scheme: dark;
   /* Kept in step with TABLETOP and TEAM_COLORS in src/tabletop.ts. */
   --walnut: #2a1d15;
@@ -109,6 +113,7 @@
   :root {
     --safe-top: max(env(safe-area-inset-top, 0px), var(--ios-status-bar-portrait, 0px));
     --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--ios-home-indicator-portrait, 0px));
+    --fire-clearance: 1.125rem;
   }
 }
 
@@ -553,7 +558,7 @@ main > * {
   padding:
     calc(var(--safe-top) + 0.6rem)
     calc(env(safe-area-inset-right, 0px) + 0.45rem)
-    max(1.35rem, calc(var(--safe-bottom) + 0.5rem))
+    max(1.35rem, calc(var(--safe-bottom) + var(--fire-clearance)))
     calc(env(safe-area-inset-left, 0px) + 0.45rem);
   box-sizing: border-box;
   background: var(--walnut-night);
@@ -587,7 +592,7 @@ main > * {
 #board-stage.board-stage--rotated #fire-controls {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 0.5rem);
+  bottom: calc(var(--safe-bottom) + var(--fire-clearance));
   transform: translateX(-50%);
   width: auto;
   max-width: 92vw;
