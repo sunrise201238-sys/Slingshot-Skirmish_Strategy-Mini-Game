@@ -26,9 +26,9 @@ export const TABLETOP = {
   teakGrain: '#6e4520',
   ebony: '#2a221d',
   ebonyGrain: '#625143',
+  ivory: '#f8eedb',
+  ivoryGrain: '#cfb38b',
   purpleheart: '#6d3358',
-  purpleheartGrain: '#a0628a',
-  inlay: '#f4e4c1',
   brass: '#d9b45a',
   ink: '#2b1b10',
   inkDeep: '#24160d',
@@ -138,25 +138,25 @@ interface Wood {
   face: string;
   grain: string;
   grainAlpha: number;
-  /** A light ring round the face, where it meets the rim. */
+  /** A ring round the face, where it meets the rim. */
   inlay?: string;
 }
 
 const BIRCH: Wood = { face: TABLETOP.birch, grain: TABLETOP.birchGrain, grainAlpha: 0.6 };
 const TEAK: Wood = { face: TABLETOP.teak, grain: TABLETOP.teakGrain, grainAlpha: 0.7 };
 const EBONY: Wood = { face: TABLETOP.ebony, grain: TABLETOP.ebonyGrain, grainAlpha: 0.85 };
-const PURPLEHEART: Wood = {
-  face: TABLETOP.purpleheart,
-  grain: TABLETOP.purpleheartGrain,
-  grainAlpha: 0.5,
-  inlay: TABLETOP.inlay,
+const IVORY: Wood = {
+  face: TABLETOP.ivory,
+  grain: TABLETOP.ivoryGrain,
+  grainAlpha: 0.45,
+  inlay: TABLETOP.purpleheart,
 };
 
 const GRAIN = 'M-6.6 -2.6Q0 -5 6.6 -2.6M-7 1.2Q0 -1 7 1.2M-6 4.6Q0 2.8 6 4.6';
 
 /**
  * A wooden face of radius `r` inlaid in the rim, with three lines of grain,
- * and the wood's light ring, if it has one, where the face meets the rim.
+ * and the wood's ring, if it has one, where the face meets the rim.
  */
 function woodFace(wood: Wood, r = 7.4): TokenOp[] {
   const grain: TokenOp = { d: GRAIN, stroke: wood.grain, width: 0.45, alpha: wood.grainAlpha };
@@ -208,12 +208,13 @@ const KEEP_DOOR = 'M-1 4.4V2.4A1 1 0 0 1 1 2.4V4.4Z';
 const ARCHER_SCALE = 0.84;
 const ELITE_SWORD_SCALE = 0.92;
 
-// Each piece that moves has its own wood, from light to dark, and its own
-// emblem, so the roles tell apart across the table before the emblems can
-// be read: birch with a sword, teak with a bow, ebony with a flame, and
-// purpleheart, ringed in a light inlay, with crossed gold swords. The rim is
-// the team colour. Base and VIP keep their gold faces, on the square plinth
-// of a piece that never moves.
+// Each piece that moves has its own face and its own emblem, so the roles
+// tell apart across the table before the emblems can be read: birch with a
+// sword, teak with a bow, ebony with a flame, and ivory ringed in
+// purpleheart with crossed gold swords. The ivory is the brightest, as the
+// perfect soldier plays on a big map where every piece is drawn small. The
+// rim is the team colour. Base and VIP keep their gold faces, on the square
+// plinth of a piece that never moves.
 const TOKEN_ART: Record<string, TokenArt> = {
   soldier: {
     face: [
@@ -261,8 +262,8 @@ const TOKEN_ART: Record<string, TokenArt> = {
   },
   'perfect-soldier': {
     face: [
-      ...woodFace(PURPLEHEART, 7.6),
-      // The second sword is outlined in the face's wood, so the two part.
+      ...woodFace(IVORY, 7.6),
+      // The second sword is outlined in the face's colour, so the two part.
       {
         d: SWORD,
         fill: TABLETOP.gold,
@@ -274,7 +275,7 @@ const TOKEN_ART: Record<string, TokenArt> = {
       },
       {
         d: SWORD,
-        stroke: TABLETOP.purpleheart,
+        stroke: TABLETOP.ivory,
         width: 1.3,
         round: true,
         rotate: -45,
