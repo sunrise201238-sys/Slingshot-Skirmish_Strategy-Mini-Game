@@ -1,4 +1,4 @@
-https://game-server-w4xj.onrender.com/
+https://dashdots.onrender.com/
 
 # Slingshot Skirmish: A Strategic Mini Game
 
