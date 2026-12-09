@@ -277,33 +277,104 @@ header h1 {
   background: var(--birch);
 }
 
+/* Start New Game and Fire are engraved brass plates, screwed down at their
+   corners like the plinths of the base and the VIP. Disabled, the brass is
+   tarnished. */
+#restart-btn,
+#joystick-fire-btn {
+  position: relative;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  color: #3d2608;
+  text-shadow: 0 1px 0 rgba(255, 245, 210, 0.75);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.07) 0 1px,
+      transparent 1px 3px,
+      rgba(0, 0, 0, 0.05) 3px 4px
+    ),
+    linear-gradient(180deg, #f7df92 0%, #e6bb4a 46%, #c99630 100%);
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 225, 0.8),
+    inset 0 -2px 0 rgba(122, 77, 11, 0.4),
+    0 4px 0 var(--brass-deep),
+    0 7px 12px rgba(0, 0, 0, 0.35);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    filter 0.2s ease;
+}
+
+/* The four screws, their slots turned every which way. */
+#restart-btn::before,
+#joystick-fire-btn::before {
+  --screw-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='4' fill='%23e9c766' stroke='%235a3a12' stroke-width='1.1'/%3E%3Cpath d='M2.7 6.3L7.3 3.7' stroke='%235a3a12' stroke-width='1.2'/%3E%3C/svg%3E");
+  --screw-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='4' fill='%23e9c766' stroke='%235a3a12' stroke-width='1.1'/%3E%3Cpath d='M2.7 3.7L7.3 6.3' stroke='%235a3a12' stroke-width='1.2'/%3E%3C/svg%3E");
+  content: '';
+  position: absolute;
+  inset: 5px 6px;
+  background-image: var(--screw-a), var(--screw-b), var(--screw-b), var(--screw-a);
+  background-position:
+    left top,
+    right top,
+    left bottom,
+    right bottom;
+  background-size: 9px 9px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+#restart-btn:not(:disabled):hover,
+#joystick-fire-btn:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
+#restart-btn:not(:disabled):active,
+#joystick-fire-btn:not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 225, 0.55),
+    inset 0 2px 5px rgba(90, 58, 18, 0.35),
+    0 2px 0 var(--brass-deep),
+    0 3px 6px rgba(0, 0, 0, 0.3);
+}
+
+#restart-btn:focus-visible,
+#joystick-fire-btn:focus-visible {
+  outline: 2px solid var(--chalk);
+  outline-offset: 3px;
+}
+
+#restart-btn:disabled,
+#joystick-fire-btn:disabled {
+  cursor: not-allowed;
+  color: rgba(61, 38, 8, 0.5);
+  text-shadow: none;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 0 1px,
+      transparent 1px 3px,
+      rgba(0, 0, 0, 0.04) 3px 4px
+    ),
+    linear-gradient(180deg, #b9ab86 0%, #9d8c62 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 225, 0.3),
+    0 2px 0 #5e4c2c;
+  filter: saturate(0.6);
+}
+
+/* Start New Game keeps plain type: at 941px the header's row has only a few
+   pixels to spare (see the 58.75em query), and spaced capitals like Fire's
+   would push "Start New Match" onto a second line. */
 #restart-btn {
   min-height: 3rem;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
   padding: 0 1.5rem;
-  background: var(--brass);
-  color: var(--ink);
   font: inherit;
   font-weight: 700;
   white-space: nowrap;
-  cursor: pointer;
-  box-shadow: 0 4px 0 var(--brass-deep);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.2s ease;
-}
-
-#restart-btn:hover {
-  background: var(--brass-hover);
-}
-
-#restart-btn:active {
-  transform: translateY(2px);
-  box-shadow: 0 2px 0 var(--brass-deep);
-}
-
-#restart-btn:focus-visible {
-  outline: 2px solid var(--chalk);
-  outline-offset: 3px;
 }
 
 main {
@@ -703,16 +774,13 @@ body.board-fullscreen-active .joystick-popup {
   cursor: not-allowed;
 }
 
-/* Fire is an engraved brass plate, screwed down at its corners like the
-   plinths of the base and the VIP. Disabled, the brass is tarnished. */
+/* Fire's plate is styled with Start New Game's, above. Its word is engraved
+   in spaced capitals after a crosshair. */
 #joystick-fire-btn {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  border: 2px solid var(--ink);
-  border-radius: 9px;
   padding: 0.7rem 2.9rem;
   min-height: 2.9rem;
   font: inherit;
@@ -720,45 +788,7 @@ body.board-fullscreen-active .joystick-popup {
   font-size: 0.98rem;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #3d2608;
-  text-shadow: 0 1px 0 rgba(255, 245, 210, 0.75);
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.07) 0 1px,
-      transparent 1px 3px,
-      rgba(0, 0, 0, 0.05) 3px 4px
-    ),
-    linear-gradient(180deg, #f7df92 0%, #e6bb4a 46%, #c99630 100%);
-  cursor: pointer;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 225, 0.8),
-    inset 0 -2px 0 rgba(122, 77, 11, 0.4),
-    0 4px 0 var(--brass-deep),
-    0 7px 12px rgba(0, 0, 0, 0.35);
-  transition:
-    transform 0.12s ease,
-    box-shadow 0.12s ease,
-    filter 0.2s ease;
   touch-action: manipulation;
-}
-
-/* The four screws, their slots turned every which way. */
-#joystick-fire-btn::before {
-  --screw-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='4' fill='%23e9c766' stroke='%235a3a12' stroke-width='1.1'/%3E%3Cpath d='M2.7 6.3L7.3 3.7' stroke='%235a3a12' stroke-width='1.2'/%3E%3C/svg%3E");
-  --screw-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='4' fill='%23e9c766' stroke='%235a3a12' stroke-width='1.1'/%3E%3Cpath d='M2.7 3.7L7.3 6.3' stroke='%235a3a12' stroke-width='1.2'/%3E%3C/svg%3E");
-  content: '';
-  position: absolute;
-  inset: 5px 6px;
-  background-image: var(--screw-a), var(--screw-b), var(--screw-b), var(--screw-a);
-  background-position:
-    left top,
-    right top,
-    left bottom,
-    right bottom;
-  background-size: 9px 9px;
-  background-repeat: no-repeat;
-  pointer-events: none;
 }
 
 /* A crosshair engraved before the word. */
@@ -776,42 +806,6 @@ body.board-fullscreen-active .joystick-popup {
 .fire-icon__dot {
   fill: currentColor;
   stroke: none;
-}
-
-#joystick-fire-btn:not(:disabled):hover {
-  filter: brightness(1.06);
-}
-
-#joystick-fire-btn:not(:disabled):active {
-  transform: translateY(2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 225, 0.55),
-    inset 0 2px 5px rgba(90, 58, 18, 0.35),
-    0 2px 0 var(--brass-deep),
-    0 3px 6px rgba(0, 0, 0, 0.3);
-}
-
-#joystick-fire-btn:focus-visible {
-  outline: 2px solid var(--chalk);
-  outline-offset: 3px;
-}
-
-#joystick-fire-btn:disabled {
-  cursor: not-allowed;
-  color: rgba(61, 38, 8, 0.5);
-  text-shadow: none;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.04) 0 1px,
-      transparent 1px 3px,
-      rgba(0, 0, 0, 0.04) 3px 4px
-    ),
-    linear-gradient(180deg, #b9ab86 0%, #9d8c62 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 225, 0.3),
-    0 2px 0 #5e4c2c;
-  filter: saturate(0.6);
 }
 
 #joystick-fire-btn:disabled .fire-icon {
