@@ -736,6 +736,18 @@ export class GameEngine {
         }
       }
 
+      // Pieces pushing on one another can shove one past the edge of the
+      // board, even one at rest, which the bounce above leaves alone. The edge
+      // is the table's frame, as solid as a wall: the piece goes back against
+      // it. One left past the edge used to count as off the board when the
+      // shot ended, and died at full health.
+      for (const clone of clones) {
+        if (!clone.alive) continue;
+        const { radius } = clone.def;
+        clone.position.x = Math.min(Math.max(clone.position.x, radius), map.width - radius);
+        clone.position.y = Math.min(Math.max(clone.position.y, radius), map.height - radius);
+      }
+
       checkZoneContacts();
 
       for (const [id, vel] of Array.from(activeVelocities.entries())) {
@@ -760,11 +772,6 @@ export class GameEngine {
       const startedAlive = aliveAtStart.has(clone.id);
       let dead = !clone.alive;
       if (!dead && clone.hp <= 0) {
-        clone.alive = false;
-        activeVelocities.delete(clone.id);
-        dead = true;
-      }
-      if (!dead && !this.pointInsideMap(clone)) {
         clone.alive = false;
         activeVelocities.delete(clone.id);
         dead = true;
@@ -975,17 +982,6 @@ export class GameEngine {
 
   private pointInRect(point: Vector, rect: { x: number; y: number; width: number; height: number }): boolean {
     return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
-  }
-
-  private pointInsideMap(unit: UnitClone): boolean {
-    const { radius } = unit.def;
-    const map = this.map;
-    return (
-      unit.position.x >= radius &&
-      unit.position.x <= map.width - radius &&
-      unit.position.y >= radius &&
-      unit.position.y <= map.height - radius
-    );
   }
 
   private pointInsideCircleBounds(position: Vector, radius: number): boolean {
