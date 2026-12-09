@@ -28,6 +28,7 @@ export const TABLETOP = {
   ebonyGrain: '#625143',
   purpleheart: '#6d3358',
   purpleheartGrain: '#a0628a',
+  inlay: '#f4e4c1',
   brass: '#d9b45a',
   ink: '#2b1b10',
   inkDeep: '#24160d',
@@ -137,30 +138,50 @@ interface Wood {
   face: string;
   grain: string;
   grainAlpha: number;
+  /** A light ring round a dark face: without one, dark pieces look smaller than light ones. */
+  inlay?: string;
 }
 
 const BIRCH: Wood = { face: TABLETOP.birch, grain: TABLETOP.birchGrain, grainAlpha: 0.6 };
-const TEAK: Wood = { face: TABLETOP.teak, grain: TABLETOP.teakGrain, grainAlpha: 0.7 };
-const EBONY: Wood = { face: TABLETOP.ebony, grain: TABLETOP.ebonyGrain, grainAlpha: 0.85 };
+const TEAK: Wood = {
+  face: TABLETOP.teak,
+  grain: TABLETOP.teakGrain,
+  grainAlpha: 0.7,
+  inlay: TABLETOP.inlay,
+};
+const EBONY: Wood = {
+  face: TABLETOP.ebony,
+  grain: TABLETOP.ebonyGrain,
+  grainAlpha: 0.85,
+  inlay: TABLETOP.inlay,
+};
 const PURPLEHEART: Wood = {
   face: TABLETOP.purpleheart,
   grain: TABLETOP.purpleheartGrain,
   grainAlpha: 0.5,
+  inlay: TABLETOP.inlay,
 };
 
 const GRAIN = 'M-6.6 -2.6Q0 -5 6.6 -2.6M-7 1.2Q0 -1 7 1.2M-6 4.6Q0 2.8 6 4.6';
 
-/** A wooden face of radius `r` inlaid in the rim, with three lines of grain. */
+/**
+ * A wooden face of radius `r` inlaid in the rim, with three lines of grain,
+ * and the wood's light ring, if it has one, where the face meets the rim.
+ */
 function woodFace(wood: Wood, r = 7.4): TokenOp[] {
   const grain: TokenOp = { d: GRAIN, stroke: wood.grain, width: 0.45, alpha: wood.grainAlpha };
   if (r !== 7.4) {
     grain.scale = r / 7.4;
   }
-  return [
+  const ops: TokenOp[] = [
     { d: circle(r), fill: wood.face },
     grain,
     { d: circle(r), stroke: TABLETOP.inkDeep, width: 0.6, alpha: 0.35 },
   ];
+  if (wood.inlay) {
+    ops.push({ d: circle(r + 0.15), stroke: wood.inlay, width: 0.8, alpha: 0.95 });
+  }
+  return ops;
 }
 
 // Blade, crossguard, grip and pommel, every part wound the same way so the
@@ -200,9 +221,10 @@ const ELITE_SWORD_SCALE = 0.92;
 // Each piece that moves has its own wood, from light to dark, and its own
 // emblem, so the roles tell apart across the table before the emblems can
 // be read: birch with a sword, teak with a bow, ebony with a flame, and
-// purpleheart with crossed gold swords. The rim is the team colour. Base
-// and VIP keep their gold faces, on the square plinth of a piece that
-// never moves.
+// purpleheart with crossed gold swords. The darker woods have a light ring
+// round the face, so they don't look smaller than the birch. The rim is the
+// team colour. Base and VIP keep their gold faces, on the square plinth of a
+// piece that never moves.
 const TOKEN_ART: Record<string, TokenArt> = {
   soldier: {
     face: [
