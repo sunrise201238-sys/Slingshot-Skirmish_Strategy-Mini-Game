@@ -36,8 +36,9 @@
 
 :root {
   /* What the status bar, notch or Dynamic Island takes off the top: the
-     safe-area inset, or, in an iOS home-screen app that reports none, the
-     status bar height main.ts sets (see the portrait rule below). */
+     safe-area inset, or, in an iOS home-screen app that reports none and is
+     drawn under the status bar, the status bar height main.ts sets (see the
+     portrait rule below). */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--ios-status-bar-landscape, 0px));
   /* What the home indicator takes off the bottom, where a swipe opens the app
      switcher, worked out the same way. */

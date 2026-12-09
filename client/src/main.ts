@@ -159,18 +159,24 @@ const prefersPseudoFullscreen = (() => {
   return isiPadLike || isLargeTouchDisplay;
 })();
 
-// An iOS home-screen app draws under the status bar (black-translucent), and
-// WebKit reports no safe-area inset there unless the page uses
-// viewport-fit=cover. Tell the CSS how tall the status bar is, for --safe-top:
-// on an iPhone with a notch or Dynamic Island about 50px, down to the island's
-// lower edge, and 20px on the others, in portrait only (landscape hides it);
-// on an iPad 24px either way. The app runs down to the bottom edge as well,
-// where a swipe on the home indicator opens the app switcher, so the same goes
-// for --safe-bottom: Apple's inset for the indicator, 34px in portrait and
-// 21px in landscape on an iPhone with a notch or island (the others have a
-// home button instead), and 20px on an iPad (one with a home button just gets
-// a little room to spare). A Safari web app on a Mac is standalone too, but
-// has no status bar over it.
+// An iOS home-screen app runs down to the bottom edge of the screen, where a
+// swipe on the home indicator opens the app switcher, and WebKit reports no
+// safe-area inset unless the page uses viewport-fit=cover. So tell the CSS how
+// much to keep clear there, for --safe-bottom: Apple's inset for the
+// indicator, 34px in portrait and 21px in landscape on an iPhone with a notch
+// or island (the others have a home button instead), and 20px on an iPad (one
+// with a home button just gets a little room to spare).
+// Up to iOS 26.0 the app draws under the status bar as well (black-translucent)
+// and --safe-top needs its height: about 50px on an iPhone with a notch or
+// Dynamic Island, down to the island's lower edge, and 20px on the others, in
+// portrait only (landscape hides it); 24px on an iPad either way. From iOS
+// 26.1 the app is laid out below the status bar instead, and keeping that band
+// clear again leaves an empty one under it. The viewport is then shorter than
+// the screen by the status bar, which is how syncIosStatusBar tells the two
+// apart; it runs again on every resize, as turning the device can change the
+// answer. A Safari web app on a Mac is standalone too, but has no status bar
+// over it.
+let syncIosStatusBar = (): void => {};
 {
   const userAgent = navigator.userAgent ?? '';
   const isiPad = /iPad/i.test(userAgent) || (userAgent.includes('Macintosh') && (navigator.maxTouchPoints ?? 0) > 1);
@@ -183,8 +189,23 @@ const prefersPseudoFullscreen = (() => {
     const longSide = Math.max(window.screen?.width ?? 0, window.screen?.height ?? 0);
     const notched = shortSide > 0 && longSide / shortSide > 2;
     const root = document.documentElement.style;
-    root.setProperty('--ios-status-bar-portrait', isiPad ? '24px' : notched ? '50px' : '20px');
-    root.setProperty('--ios-status-bar-landscape', isiPad ? '24px' : '0px');
+    const statusBar = { portrait: isiPad ? 24 : notched ? 50 : 20, landscape: isiPad ? 24 : 0 };
+    syncIosStatusBar = () => {
+      const orientation = window.matchMedia('(orientation: portrait)').matches ? 'portrait' : 'landscape';
+      const screenHeight = orientation === 'portrait' ? longSide : shortSide;
+      // In unzoomed CSS pixels, so that pinch zoom does not count.
+      const vv = window.visualViewport;
+      const viewportHeight = vv ? vv.height * vv.scale : window.innerHeight;
+      const underStatusBar = screenHeight - viewportHeight < 12;
+      const name = `--ios-status-bar-${orientation}`;
+      const value = `${underStatusBar ? statusBar[orientation] : 0}px`;
+      if (root.getPropertyValue(name) !== value) {
+        root.setProperty(name, value);
+      }
+    };
+    root.setProperty('--ios-status-bar-portrait', `${statusBar.portrait}px`);
+    root.setProperty('--ios-status-bar-landscape', `${statusBar.landscape}px`);
+    syncIosStatusBar();
     root.setProperty('--ios-home-indicator-portrait', isiPad ? '20px' : notched ? '34px' : '0px');
     root.setProperty('--ios-home-indicator-landscape', isiPad ? '20px' : notched ? '21px' : '0px');
   }
@@ -1322,6 +1343,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 const handleViewportResize = () => {
+  syncIosStatusBar();
   if (isBoardFullscreen()) {
     updateFullscreenSizing();
     renderer.refreshViewport();
