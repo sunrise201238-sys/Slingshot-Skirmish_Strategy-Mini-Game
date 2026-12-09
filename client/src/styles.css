@@ -282,6 +282,12 @@ header h1 {
   background: var(--birch);
 }
 
+/* Random heads the list in bold, apart from the maps. Native pickers on
+   phones may ignore it. */
+.map-picker select option.map-random {
+  font-weight: 700;
+}
+
 /* Start New Game and Fire are engraved brass plates, screwed down at their
    corners like the plinths of the base and the VIP. Disabled, the brass is
    tarnished. */

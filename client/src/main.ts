@@ -70,6 +70,11 @@ let currentMap = getMapById(DEFAULT_MAP_ID);
 // pick instead; once the player leaves that match, the board, the selector and
 // their next queue go back to their own pick.
 let preferredMapId = currentMap.id;
+// Random heads the map list. While it is the player's pick, the selector keeps
+// showing it, and each Start New Game or Find Match rolls a map, which then
+// stands as preferredMapId.
+const RANDOM_MAP_VALUE = 'random';
+let randomMapPick = false;
 let currentMode: GameMode = 'bot';
 let onlineClient: OnlineMatchClient | null = null;
 let onlineStatus: OnlineStatus = 'idle';
@@ -96,6 +101,11 @@ let isAiming = false;
 let aimPointerId: number | null = null;
 const AIM_GRAB_SCREEN_PADDING = 26;
 
+const randomMapOption = document.createElement('option');
+randomMapOption.value = RANDOM_MAP_VALUE;
+randomMapOption.textContent = 'Random';
+randomMapOption.className = 'map-random';
+mapSelect.append(randomMapOption);
 for (const map of MAPS) {
   const option = document.createElement('option');
   option.value = map.id;
@@ -103,6 +113,16 @@ for (const map of MAPS) {
   mapSelect.append(option);
 }
 mapSelect.value = currentMap.id;
+
+// Random draws from every map but the one on the board, so each roll shows a
+// new one.
+const drawRandomMap = (): MapDefinition => {
+  const pool = MAPS.filter((map) => map.id !== currentMap.id);
+  return pool[Math.floor(Math.random() * pool.length)] ?? currentMap;
+};
+
+// The selector's value for the player's own pick: Random, or their map.
+const ownMapPick = (): string => (randomMapPick ? RANDOM_MAP_VALUE : preferredMapId);
 
 const renderer = new Renderer(canvas, currentMap);
 const zoomLimits = renderer.getZoomLimits();
@@ -321,7 +341,11 @@ const engine = new GameEngine({
     if (state.mapId !== currentMap.id) {
       currentMap = getMapById(state.mapId);
       renderer.setMap(currentMap);
-      mapSelect.value = currentMap.id;
+      // A Random pick stays on Random, except in an online match, where the
+      // selector names the map in play.
+      if (!randomMapPick || onlineStatus === 'matched') {
+        mapSelect.value = currentMap.id;
+      }
       applyStageAspect(currentMap);
       updateZoomUi();
     }
@@ -1306,10 +1330,10 @@ const ensureOnlineClient = (): OnlineMatchClient => {
       onlineStatus = status;
       onlineStatusMessage = message;
       if (status !== 'matched') {
-        // Out of a match, the selector shows this player's own pick, the map
-        // Find Match searches with, even while the board still shows the
-        // opponent's map from the match just played.
-        mapSelect.value = preferredMapId;
+        // Out of a match, the selector shows this player's own pick, Random or
+        // the map Find Match searches with, even while the board still shows
+        // the opponent's map from the match just played.
+        mapSelect.value = ownMapPick();
         onlinePendingAction = false;
         onlineReadyTurn = -1;
         lastReportedTurn = -1;
@@ -1332,10 +1356,12 @@ const ensureOnlineClient = (): OnlineMatchClient => {
       if (currentMap.id !== map.id) {
         currentMap = map;
         renderer.setMap(currentMap);
-        mapSelect.value = currentMap.id;
         applyStageAspect(currentMap);
         updateZoomUi();
       }
+      // The selector names the map in play, which may be the opponent's pick,
+      // even when this player's own pick is Random.
+      mapSelect.value = currentMap.id;
       onlineStatusMessage = team === 0 ? 'You go first.' : 'Opponent goes first.';
       engine.setPlayerTeam(team);
       engine.startNewGame(currentMap, 'online', team);
@@ -1390,15 +1416,26 @@ const ensureOnlineClient = (): OnlineMatchClient => {
 // Put the board and the selector back on the player's own pick. Returns true if
 // the map changed; the caller then starts a game on it.
 const restorePreferredMap = (): boolean => {
+  mapSelect.value = ownMapPick();
   if (currentMap.id === preferredMapId) {
     return false;
   }
   currentMap = getMapById(preferredMapId);
   renderer.setMap(currentMap);
-  mapSelect.value = currentMap.id;
   applyStageAspect(currentMap);
   updateZoomUi();
   return true;
+};
+
+// With Random picked, put a newly drawn map on the board for the next game or
+// search; it stands as the player's pick until the next roll.
+const rollRandomPick = () => {
+  currentMap = drawRandomMap();
+  preferredMapId = currentMap.id;
+  renderer.setMap(currentMap);
+  mapSelect.value = RANDOM_MAP_VALUE;
+  applyStageAspect(currentMap);
+  updateZoomUi();
 };
 
 restartButton.addEventListener('click', () => {
@@ -1431,19 +1468,26 @@ restartButton.addEventListener('click', () => {
       pendingOnlineStateSync = null;
       refreshOnlineReadyState();
       // Queue with this player's own pick, not the map of the match just
-      // played, which may have been the opponent's.
-      if (restorePreferredMap()) {
+      // played, which may have been the opponent's; Random rolls a new map.
+      if (randomMapPick) {
+        rollRandomPick();
+        engine.startNewGame(currentMap, currentMode);
+      } else if (restorePreferredMap()) {
         engine.startNewGame(currentMap, currentMode);
       }
       client.queueForMatch(currentMap.id);
     }
     return;
   }
+  if (randomMapPick) {
+    rollRandomPick();
+  }
   engine.startNewGame(currentMap, currentMode);
 });
 
 mapSelect.addEventListener('change', () => {
-  currentMap = getMapById(mapSelect.value);
+  randomMapPick = mapSelect.value === RANDOM_MAP_VALUE;
+  currentMap = randomMapPick ? drawRandomMap() : getMapById(mapSelect.value);
   preferredMapId = currentMap.id;
   renderer.setMap(currentMap);
   applyStageAspect(currentMap);
