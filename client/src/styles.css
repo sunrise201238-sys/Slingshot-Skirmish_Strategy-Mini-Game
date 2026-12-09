@@ -1,6 +1,7 @@
 /*
- * Tabletop theme: a walnut table, cream type and brass buttons around a felt
- * board. The fonts are self-hosted (SIL Open Font License, see
+ * Tabletop theme: a walnut table, cream type, birch and walnut controls like
+ * the pieces of a chess set, and brass for the main actions, around a felt
+ * chessboard. The fonts are self-hosted (SIL Open Font License, see
  * assets/fonts/*-OFL.txt) so the game looks the same offline.
  */
 @font-face {
@@ -44,12 +45,40 @@
   --walnut-deep: #1d140e;
   --walnut-night: #160f0a;
   --walnut-line: #4a3322;
-  --panel: rgba(0, 0, 0, 0.18);
   --cream: #f6ecd9;
   --cream-soft: #e3d3b8;
   --cream-muted: #cdb894;
   --birch: #f0dcb2;
   --pill-edge: #8a6a48;
+  /* Wooden controls: birch, and walnut for the one that is on. The grain is
+     a seamless 320px tile. */
+  --wood-birch:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='44' viewBox='0 0 320 44'%3E%3Cg fill='none' stroke='%23c49a63' stroke-linecap='round'%3E%3Cpath d='M0 9 Q80 5 160 9 T320 9' stroke-width='1' opacity='0.55'/%3E%3Cpath d='M0 19 Q80 16 160 19 T320 19' stroke-width='0.8' opacity='0.42'/%3E%3Cpath d='M0 29 Q80 24 160 29 T320 29' stroke-width='1' opacity='0.5'/%3E%3Cpath d='M0 38 Q80 35 160 38 T320 38' stroke-width='0.7' opacity='0.38'/%3E%3C/g%3E%3C/svg%3E") 0 50% / 320px 100% repeat-x,
+    linear-gradient(180deg, #f8e9c9, #ebd3a5);
+  --wood-walnut:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='44' viewBox='0 0 320 44'%3E%3Cg fill='none' stroke='%232a190d' stroke-linecap='round'%3E%3Cpath d='M0 9 Q80 5 160 9 T320 9' stroke-width='1' opacity='0.61'/%3E%3Cpath d='M0 19 Q80 16 160 19 T320 19' stroke-width='0.8' opacity='0.46'/%3E%3Cpath d='M0 29 Q80 24 160 29 T320 29' stroke-width='1' opacity='0.55'/%3E%3Cpath d='M0 38 Q80 35 160 38 T320 38' stroke-width='0.7' opacity='0.42'/%3E%3C/g%3E%3C/svg%3E") 0 50% / 320px 100% repeat-x,
+    linear-gradient(180deg, #70492b, #4e311b);
+  --wood-edge: #5a3a22;
+  --wood-edge-dark: #24160d;
+  --wood-raised:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -2px 0 rgba(122, 77, 11, 0.2),
+    0 2px 0 #24160d, 0 3px 8px rgba(0, 0, 0, 0.35);
+  --wood-sunk:
+    inset 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 230, 190, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  /* Walnut panels, with a light inlay line just inside the edge. */
+  --panel-wood:
+    repeating-linear-gradient(
+      91deg,
+      rgba(255, 232, 196, 0.03) 0 1px,
+      transparent 1px 7px,
+      rgba(0, 0, 0, 0.07) 7px 9px,
+      transparent 9px 17px
+    ),
+    linear-gradient(180deg, #3d2b1e, #2b1e14);
+  --panel-edge: #6b4a2e;
+  --panel-inlay: inset 0 0 0 5px var(--walnut), inset 0 0 0 6px rgba(240, 220, 178, 0.32);
+  --checker: repeating-conic-gradient(#ead3a4 0 25%, #4a2f1b 0 50%);
   --brass: #e2b440;
   --brass-hover: #ecc356;
   --brass-deep: #7a4d0b;
@@ -132,6 +161,17 @@ header {
   margin-bottom: 1.5rem;
 }
 
+/* A chequered inlay strip on a line of its own under the header's controls. */
+header::after {
+  content: '';
+  flex: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--checker) 0 0 / 12px 12px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
 header h1 {
   margin: 0;
   white-space: nowrap;
@@ -152,29 +192,32 @@ header h1 {
 
 .mode-toggle button {
   min-height: 2.75rem;
-  border: 2px solid var(--pill-edge);
+  border: 2px solid var(--wood-edge);
   border-radius: 999px;
   padding: 0 1.15rem;
-  background: transparent;
-  color: var(--birch);
+  background: var(--wood-birch);
+  color: var(--ink);
   font: inherit;
   font-weight: 600;
   letter-spacing: 0.02em;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  box-shadow: var(--wood-raised);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: filter 0.2s ease;
 }
 
 .mode-toggle button:hover {
-  border-color: var(--birch);
-  background: rgba(240, 220, 178, 0.08);
+  filter: brightness(1.05);
 }
 
 .mode-toggle button.active {
-  border-color: var(--birch);
-  background: var(--birch);
-  color: var(--ink);
+  border-color: var(--wood-edge-dark);
+  background: var(--wood-walnut);
+  color: var(--birch);
   font-weight: 700;
+  box-shadow: var(--wood-sunk);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
 }
 
 .mode-toggle button:focus-visible {
@@ -200,14 +243,14 @@ header h1 {
 .map-picker select {
   appearance: none;
   min-height: 2.75rem;
-  background-color: var(--walnut-deep);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23f0dcb2' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.85rem center;
-  background-size: 0.75rem;
-  color: var(--birch);
-  border: 2px solid var(--pill-edge);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%232b1b10' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      right 0.85rem center / 0.75rem no-repeat,
+    var(--wood-birch);
+  color: var(--ink);
+  border: 2px solid var(--wood-edge);
   border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 2px 0 #24160d, 0 3px 8px rgba(0, 0, 0, 0.35);
   padding: 0.45rem 2.4rem 0.45rem 0.85rem;
   font: inherit;
   font-size: 0.95rem;
@@ -215,12 +258,12 @@ header h1 {
   cursor: pointer;
   position: relative;
   min-width: 180px;
-  transition: border-color 0.2s ease;
+  transition: filter 0.2s ease;
 }
 
 .map-picker select:hover,
 .map-picker select:focus {
-  border-color: var(--birch);
+  filter: brightness(1.05);
   outline: none;
 }
 
@@ -278,10 +321,11 @@ main > * {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 1rem;
-  background: var(--panel);
+  background: var(--panel-wood);
   border-radius: 16px;
   padding: 1rem 1.25rem;
-  border: 1px solid var(--walnut-line);
+  border: 1px solid var(--panel-edge);
+  box-shadow: var(--panel-inlay), 0 8px 18px rgba(0, 0, 0, 0.35);
 }
 
 .hud-item {
@@ -319,9 +363,10 @@ main > * {
   align-items: stretch;
   gap: 0.75rem;
   padding: 1rem;
-  background: var(--panel);
+  background: var(--panel-wood);
   border-radius: 20px;
-  border: 1px solid var(--walnut-line);
+  border: 1px solid var(--panel-edge);
+  box-shadow: var(--panel-inlay), 0 8px 18px rgba(0, 0, 0, 0.35);
   position: relative;
   width: 100%;
   box-sizing: border-box;
@@ -460,20 +505,22 @@ body.board-fullscreen-active .joystick-popup {
 
 #fire-mode-toggle {
   align-self: flex-end;
-  border: 2px solid var(--pill-edge);
+  border: 2px solid var(--wood-edge);
   border-radius: 999px;
   padding: 0.45rem 0.8rem;
-  color: var(--birch);
-  background: rgba(22, 15, 10, 0.78);
+  color: var(--ink);
+  background: var(--wood-birch);
+  box-shadow: var(--wood-raised);
   font-weight: 600;
   letter-spacing: 0.04em;
   cursor: pointer;
 }
 
 #fire-mode-toggle[aria-pressed='true'] {
-  color: var(--ink);
-  background: var(--birch);
-  border-color: var(--birch);
+  color: var(--birch);
+  background: var(--wood-walnut);
+  border-color: var(--wood-edge-dark);
+  box-shadow: var(--wood-sunk);
 }
 
 /* Anchored popup floating beside the active dot (positioned in JS). */
@@ -631,10 +678,11 @@ body.board-fullscreen-active .joystick-popup {
   min-width: 2.9rem;
   min-height: 2.6rem;
   padding: 0.5rem 0.7rem;
-  border: 2px solid var(--pill-edge);
+  border: 2px solid var(--wood-edge);
   border-radius: 12px;
-  background: var(--walnut-deep);
-  color: var(--birch);
+  background: var(--wood-birch);
+  color: var(--ink);
+  box-shadow: var(--wood-raised);
   font-weight: 700;
   font-size: 1.1rem;
   line-height: 1;
@@ -643,9 +691,11 @@ body.board-fullscreen-active .joystick-popup {
   touch-action: manipulation;
 }
 
-.joystick-fine__btn:active {
-  background: rgba(226, 180, 64, 0.35);
-  border-color: var(--brass);
+.joystick-fine__btn:not(:disabled):active {
+  background: var(--wood-walnut);
+  border-color: var(--wood-edge-dark);
+  color: var(--birch);
+  box-shadow: var(--wood-sunk);
 }
 
 .joystick-fine__btn:disabled {
@@ -717,41 +767,32 @@ body.board-fullscreen-active .zoom-controls {
   display: none;
 }
 
+/* The Exit pill: birch like the rest, so its label reads in every state. */
 body.board-fullscreen-active #fullscreen-toggle {
   width: auto;
   padding: 0.35rem 0.75rem;
   border-radius: 999px;
-  background: rgba(22, 15, 10, 0.78);
-  color: var(--birch);
-  border: 2px solid var(--pill-edge);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(14px);
-}
-
-body.board-fullscreen-active #fullscreen-toggle:hover,
-body.board-fullscreen-active #fullscreen-toggle:focus-visible {
-  background: var(--birch);
-  color: var(--ink);
-  border-color: var(--birch);
+  box-shadow: var(--wood-raised), 0 6px 14px rgba(0, 0, 0, 0.4);
 }
 
 #fullscreen-toggle {
   min-height: 2.5rem;
-  border: 2px solid var(--pill-edge);
+  border: 2px solid var(--wood-edge);
   border-radius: 999px;
   padding: 0.35rem 0.95rem;
-  background: transparent;
-  color: var(--birch);
+  background: var(--wood-birch);
+  color: var(--ink);
   font: inherit;
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  box-shadow: var(--wood-raised);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: filter 0.2s ease;
 }
 
 #fullscreen-toggle:hover {
-  border-color: var(--birch);
-  background: rgba(240, 220, 178, 0.08);
+  filter: brightness(1.05);
 }
 
 #fullscreen-toggle:focus-visible {
@@ -759,31 +800,26 @@ body.board-fullscreen-active #fullscreen-toggle:focus-visible {
   outline-offset: 2px;
 }
 
-#fullscreen-toggle[aria-pressed='true'] {
-  background: var(--birch);
-  border-color: var(--birch);
-  color: var(--ink);
-}
-
 .zoom-controls button {
   min-height: 2.25rem;
   min-width: 2.25rem;
-  border: 2px solid var(--pill-edge);
+  border: 2px solid var(--wood-edge);
   border-radius: 999px;
   padding: 0.2rem 0.75rem;
-  background: transparent;
-  color: var(--birch);
+  background: var(--wood-birch);
+  color: var(--ink);
   font: inherit;
   font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease;
+  box-shadow: var(--wood-raised);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: filter 0.2s ease;
 }
 
 .zoom-controls button:hover {
-  border-color: var(--birch);
-  background: rgba(240, 220, 178, 0.08);
+  filter: brightness(1.05);
 }
 
 .zoom-controls button:focus-visible {
@@ -797,21 +833,21 @@ body.board-fullscreen-active #fullscreen-toggle:focus-visible {
 }
 
 .zoom-controls button:disabled:hover {
-  border-color: var(--pill-edge);
-  background: transparent;
+  filter: none;
 }
 
 .zoom-controls {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background: var(--panel);
+  background: rgba(36, 22, 13, 0.55);
   padding: 0.35rem 0.6rem;
   border-radius: 999px;
-  border: 1px solid var(--walnut-line);
+  border: 1px solid var(--wood-edge);
 }
 
 .zoom-controls span {
+  color: var(--cream);
   min-width: 3.5rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -839,9 +875,10 @@ body.board-fullscreen-active #fullscreen-toggle:focus-visible {
 }
 
 .team-card {
-  background: var(--panel);
+  background: var(--panel-wood);
   border-radius: 16px;
-  border: 1px solid var(--walnut-line);
+  border: 1px solid var(--panel-edge);
+  box-shadow: var(--panel-inlay), 0 8px 18px rgba(0, 0, 0, 0.35);
   padding: 0.9rem 1.1rem;
   display: flex;
   flex-direction: column;
@@ -856,6 +893,19 @@ body.board-fullscreen-active #fullscreen-toggle:focus-visible {
   line-height: 1.2;
   letter-spacing: 0.01em;
   color: var(--cream);
+}
+
+/* A little chessboard before each squad's name. */
+.team-card h2::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 0.55rem;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: var(--checker) 0 0 / 8px 8px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
 .team-card ul {
@@ -877,7 +927,9 @@ body.board-fullscreen-active #fullscreen-toggle:focus-visible {
   align-items: center;
   column-gap: 0.65rem;
   row-gap: 0.3rem;
-  background: rgba(255, 255, 255, 0.04);
+  background:
+    repeating-linear-gradient(91deg, rgba(255, 232, 196, 0.025) 0 1px, transparent 1px 8px),
+    rgba(0, 0, 0, 0.22);
   border-radius: 12px;
   border-left: 4px solid var(--team-color, var(--pill-edge));
   padding: 0.4rem 0.7rem 0.45rem 0.5rem;

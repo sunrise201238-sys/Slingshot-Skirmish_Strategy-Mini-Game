@@ -22,10 +22,15 @@ export const TABLETOP = {
   waterGlint: '#c4e6fc',
   birch: '#f0dcb2',
   birchGrain: '#c49a63',
+  teak: '#a87443',
+  teakGrain: '#6e4520',
+  ebony: '#2a221d',
+  ebonyGrain: '#625143',
+  purpleheart: '#6d3358',
+  purpleheartGrain: '#a0628a',
+  brass: '#d9b45a',
   ink: '#2b1b10',
   inkDeep: '#24160d',
-  charcoal: '#2e2620',
-  plum: '#5d3486',
   gold: '#f2c94c',
   goldLeaf: '#f2d27a',
   goldInk: '#7a4d0b',
@@ -55,8 +60,6 @@ export const TEAM_CHALK: Record<TeamId, string> = {
 export const TOKEN_RADIUS = 10;
 
 const TEAM = 'team';
-/** The team colour half-mixed with ink: a dark edge that reads on either team colour. */
-const TEAM_SHADE = 'team-shade';
 
 interface TokenOp {
   /** SVG path data, in token units. */
@@ -69,12 +72,17 @@ interface TokenOp {
   round?: boolean;
   /** Turns the op about the token centre, in degrees (clockwise on screen). */
   rotate?: number;
+  /** Scales the op about the token centre, after any turn. */
+  scale?: number;
 }
 
 interface TokenArt {
+  /** The edge and shadow: the round rim unless the piece never moves. */
+  rim?: TokenOp[];
+  /** Upright on screen. */
   face: TokenOp[];
-  /** The face turns to point at the enemy side; every other face stays upright on screen. */
-  aimed?: boolean;
+  /** Over the face, turned to point at the enemy side. */
+  aimed?: TokenOp[];
 }
 
 function circle(r: number, cx = 0, cy = 0): string {
@@ -89,17 +97,71 @@ const RIM: TokenOp[] = [
   { d: 'M-7.6 -5A9.2 9.2 0 0 1 3 -8.8', stroke: '#fff', width: 1, alpha: 0.3, round: true },
 ];
 
-// A light birch face inlaid in the rim.
-const BIRCH_FACE: TokenOp[] = [
-  { d: circle(7.4), fill: TABLETOP.birch },
-  {
-    d: 'M-6.6 -2.6Q0 -5 6.6 -2.6M-7 1.2Q0 -1 7 1.2M-6 4.6Q0 2.8 6 4.6',
-    stroke: TABLETOP.birchGrain,
-    width: 0.45,
-    alpha: 0.6,
-  },
-  { d: circle(7.4), stroke: TABLETOP.inkDeep, width: 0.6, alpha: 0.35 },
+function roundSquare(half: number, r: number, cx = 0, cy = 0): string {
+  const left = cx - half;
+  const right = cx + half;
+  const top = cy - half;
+  const bottom = cy + half;
+  return (
+    `M${left + r} ${top}H${right - r}A${r} ${r} 0 0 1 ${right} ${top + r}` +
+    `V${bottom - r}A${r} ${r} 0 0 1 ${right - r} ${bottom}` +
+    `H${left + r}A${r} ${r} 0 0 1 ${left} ${bottom - r}` +
+    `V${top + r}A${r} ${r} 0 0 1 ${left + r} ${top}Z`
+  );
+}
+
+/** A brass screw head with its slot. */
+function screw(x: number, y: number, r: number): TokenOp[] {
+  const s = r * 0.62;
+  return [
+    { d: circle(r, x, y), fill: TABLETOP.brass, stroke: TABLETOP.inkDeep, width: 0.45 },
+    { d: `M${x - s} ${y + s}L${x + s} ${y - s}`, stroke: TABLETOP.inkDeep, width: 0.4, round: true },
+  ];
+}
+
+// Base and VIP never move. Instead of a round rim they stand on a square
+// plinth in the team colour, screwed down at the corners, with a shadow low
+// to the table. Its sides and corners keep within an eighth of the token's
+// radius of the round footprint the piece collides with.
+const PLINTH: TokenOp[] = [
+  { d: roundSquare(8.8, 3, 0.7, 1), fill: '#000', alpha: 0.42 },
+  { d: roundSquare(8.8, 3), fill: TEAM, stroke: TABLETOP.inkDeep, width: 0.9 },
+  { d: 'M-8 -2.5V-5.8A2.2 2.2 0 0 1 -5.8 -8H2.5', stroke: '#fff', width: 0.9, alpha: 0.3, round: true },
+  ...screw(-6.55, -6.55, 1.2),
+  ...screw(6.55, -6.55, 1.2),
+  ...screw(6.55, 6.55, 1.2),
+  ...screw(-6.55, 6.55, 1.2),
 ];
+
+interface Wood {
+  face: string;
+  grain: string;
+  grainAlpha: number;
+}
+
+const BIRCH: Wood = { face: TABLETOP.birch, grain: TABLETOP.birchGrain, grainAlpha: 0.6 };
+const TEAK: Wood = { face: TABLETOP.teak, grain: TABLETOP.teakGrain, grainAlpha: 0.7 };
+const EBONY: Wood = { face: TABLETOP.ebony, grain: TABLETOP.ebonyGrain, grainAlpha: 0.85 };
+const PURPLEHEART: Wood = {
+  face: TABLETOP.purpleheart,
+  grain: TABLETOP.purpleheartGrain,
+  grainAlpha: 0.5,
+};
+
+const GRAIN = 'M-6.6 -2.6Q0 -5 6.6 -2.6M-7 1.2Q0 -1 7 1.2M-6 4.6Q0 2.8 6 4.6';
+
+/** A wooden face of radius `r` inlaid in the rim, with three lines of grain. */
+function woodFace(wood: Wood, r = 7.4): TokenOp[] {
+  const grain: TokenOp = { d: GRAIN, stroke: wood.grain, width: 0.45, alpha: wood.grainAlpha };
+  if (r !== 7.4) {
+    grain.scale = r / 7.4;
+  }
+  return [
+    { d: circle(r), fill: wood.face },
+    grain,
+    { d: circle(r), stroke: TABLETOP.inkDeep, width: 0.6, alpha: 0.35 },
+  ];
+}
 
 // Blade, crossguard, grip and pommel, every part wound the same way so the
 // overlaps fill as one shape. Drawn upright, then laid on the diagonal.
@@ -132,21 +194,19 @@ const KEEP_TOWER =
   'M-3.4 4.4V-1.5H-3.9V-3.9H-2.3V-2.7H-0.8V-3.9H0.8V-2.7H2.3V-3.9H3.9V-1.5H3.4V4.4Z';
 const KEEP_DOOR = 'M-1 4.4V2.4A1 1 0 0 1 1 2.4V4.4Z';
 
-const VIP_ART: TokenArt = {
-  face: [
-    { d: STAR, fill: TABLETOP.gold, stroke: TABLETOP.goldInk, width: 0.7, round: true },
-    { d: CROWN, fill: TABLETOP.goldInk },
-  ],
-};
+const ARCHER_SCALE = 0.84;
+const ELITE_SWORD_SCALE = 0.92;
 
-// Each role has its own face shape and value, so the pieces stay apart from
-// across the table: a light round face with a dark sword, a light bow straight
-// on the team colour, a dark hexagon with a flame, a plum face with gold
-// crossed swords, a gold star, a gold keep.
+// Each piece that moves has its own wood, from light to dark, and its own
+// emblem, so the roles tell apart across the table before the emblems can
+// be read: birch with a sword, teak with a bow, ebony with a flame, and
+// purpleheart with crossed gold swords. The rim is the team colour. Base
+// and VIP keep their gold faces, on the square plinth of a piece that
+// never moves.
 const TOKEN_ART: Record<string, TokenArt> = {
   soldier: {
     face: [
-      ...BIRCH_FACE,
+      ...woodFace(BIRCH),
       { d: SWORD, fill: TABLETOP.ink, rotate: 45 },
       {
         d: SWORD_FULLER,
@@ -159,53 +219,98 @@ const TOKEN_ART: Record<string, TokenArt> = {
     ],
   },
   archer: {
-    aimed: true,
-    face: [
-      { d: BOW, stroke: TEAM_SHADE, width: 3.6, round: true },
-      { d: BOW_STRING, stroke: TEAM_SHADE, width: 1.8, round: true },
-      { d: ARROW_SHAFT, stroke: TEAM_SHADE, width: 2.6, round: true },
-      { d: ARROW_HEAD, fill: TEAM_SHADE, stroke: TEAM_SHADE, width: 1.2, round: true },
-      { d: ARROW_FLETCHING, stroke: TEAM_SHADE, width: 2.2, round: true },
-      { d: BOW, stroke: TABLETOP.birch, width: 2.3, round: true },
-      { d: BOW_STRING, stroke: TABLETOP.birch, width: 0.7, round: true },
-      { d: ARROW_SHAFT, stroke: TABLETOP.birch, width: 1.3, round: true },
-      { d: ARROW_HEAD, fill: TABLETOP.birch },
-      { d: ARROW_FLETCHING, stroke: TABLETOP.birch, width: 1, round: true },
+    face: woodFace(TEAK),
+    aimed: [
+      { d: BOW, stroke: TABLETOP.inkDeep, width: 2.15, round: true, scale: ARCHER_SCALE },
+      { d: BOW_STRING, stroke: TABLETOP.inkDeep, width: 0.8, round: true, scale: ARCHER_SCALE },
+      { d: ARROW_SHAFT, stroke: TABLETOP.inkDeep, width: 1.4, round: true, scale: ARCHER_SCALE },
+      {
+        d: ARROW_HEAD,
+        fill: TABLETOP.inkDeep,
+        stroke: TABLETOP.inkDeep,
+        width: 0.6,
+        round: true,
+        scale: ARCHER_SCALE,
+      },
+      {
+        d: ARROW_FLETCHING,
+        stroke: TABLETOP.inkDeep,
+        width: 1.15,
+        round: true,
+        scale: ARCHER_SCALE,
+      },
     ],
   },
   mage: {
     face: [
-      {
-        d: 'M0 -7.8L6.75 -3.9V3.9L0 7.8L-6.75 3.9V-3.9Z',
-        fill: TABLETOP.charcoal,
-        stroke: TABLETOP.inkDeep,
-        width: 0.6,
-        round: true,
-      },
+      ...woodFace(EBONY),
       { d: FLAME, fill: TABLETOP.flame },
       { d: FLAME_CORE, fill: TABLETOP.flameCore },
     ],
   },
   'perfect-soldier': {
     face: [
-      { d: circle(7.6), fill: TABLETOP.plum },
-      { d: circle(7.6), stroke: TABLETOP.inkDeep, width: 0.6, alpha: 0.5 },
-      { d: 'M-4.2 -4.2L4.3 4.3M4.2 -4.2L-4.3 4.3', stroke: TABLETOP.gold, width: 1.6, round: true },
-      { d: 'M0.8 3.6L3.6 0.8M-0.8 3.6L-3.6 0.8', stroke: TABLETOP.gold, width: 1.3, round: true },
+      ...woodFace(PURPLEHEART, 7.6),
+      // The second sword is outlined in the face's wood, so the two part.
+      {
+        d: SWORD,
+        fill: TABLETOP.gold,
+        stroke: TABLETOP.inkDeep,
+        width: 0.55,
+        round: true,
+        rotate: 45,
+        scale: ELITE_SWORD_SCALE,
+      },
+      {
+        d: SWORD,
+        stroke: TABLETOP.purpleheart,
+        width: 1.3,
+        round: true,
+        rotate: -45,
+        scale: ELITE_SWORD_SCALE,
+      },
+      {
+        d: SWORD,
+        fill: TABLETOP.gold,
+        stroke: TABLETOP.inkDeep,
+        width: 0.55,
+        round: true,
+        rotate: -45,
+        scale: ELITE_SWORD_SCALE,
+      },
     ],
   },
-  vip: VIP_ART,
-  'vip-guardian': VIP_ART,
-  base: {
+  vip: {
+    rim: PLINTH,
     face: [
-      { d: KEEP_PLATE, fill: TABLETOP.goldLeaf, stroke: TABLETOP.goldInk, width: 0.7 },
-      { d: KEEP_TOWER, fill: TABLETOP.goldInk },
-      { d: KEEP_DOOR, fill: TABLETOP.goldLeaf },
+      {
+        d: STAR,
+        fill: TABLETOP.gold,
+        stroke: TABLETOP.goldInk,
+        width: 0.7,
+        round: true,
+        scale: 0.74,
+      },
+      { d: CROWN, fill: TABLETOP.goldInk, scale: 0.74 },
+    ],
+  },
+  base: {
+    rim: PLINTH,
+    face: [
+      {
+        d: KEEP_PLATE,
+        fill: TABLETOP.goldLeaf,
+        stroke: TABLETOP.goldInk,
+        width: 0.7,
+        scale: 0.88,
+      },
+      { d: KEEP_TOWER, fill: TABLETOP.goldInk, scale: 0.88 },
+      { d: KEEP_DOOR, fill: TABLETOP.goldLeaf, scale: 0.88 },
     ],
   },
 };
 
-const PLAIN_ART: TokenArt = { face: BIRCH_FACE };
+const PLAIN_ART: TokenArt = { face: woodFace(BIRCH) };
 
 function artFor(unitId: string): TokenArt {
   return TOKEN_ART[unitId] ?? PLAIN_ART;
@@ -226,13 +331,7 @@ export function mixColors(a: string, b: string, t: number): string {
 }
 
 function resolvePaint(paint: string, teamColor: string): string {
-  if (paint === TEAM) {
-    return teamColor;
-  }
-  if (paint === TEAM_SHADE) {
-    return mixColors(teamColor, TABLETOP.inkDeep, 0.5);
-  }
-  return paint;
+  return paint === TEAM ? teamColor : paint;
 }
 
 const pathCache = new Map<string, Path2D>();
@@ -250,9 +349,15 @@ function paintOps(ctx: CanvasRenderingContext2D, ops: TokenOp[], teamColor: stri
   const baseAlpha = ctx.globalAlpha;
   for (const op of ops) {
     const path = pathFor(op.d);
-    if (op.rotate) {
+    const moved = Boolean(op.rotate || op.scale);
+    if (moved) {
       ctx.save();
-      ctx.rotate((op.rotate * Math.PI) / 180);
+      if (op.rotate) {
+        ctx.rotate((op.rotate * Math.PI) / 180);
+      }
+      if (op.scale) {
+        ctx.scale(op.scale, op.scale);
+      }
     }
     ctx.globalAlpha = baseAlpha * (op.alpha ?? 1);
     if (op.fill) {
@@ -266,7 +371,7 @@ function paintOps(ctx: CanvasRenderingContext2D, ops: TokenOp[], teamColor: stri
       ctx.lineJoin = op.round ? 'round' : 'miter';
       ctx.stroke(path);
     }
-    if (op.rotate) {
+    if (moved) {
       ctx.restore();
     }
   }
@@ -276,7 +381,7 @@ function paintOps(ctx: CanvasRenderingContext2D, ops: TokenOp[], teamColor: stri
 /**
  * Paints a unit's token centred on the context origin, TOKEN_RADIUS units to
  * its radius (scale the context first). Draw it in a frame that is upright on
- * screen; `faceAngle` (radians, in that frame) turns an aimed face.
+ * screen; `faceAngle` (radians, in that frame) turns an aimed emblem.
  */
 export function paintToken(
   ctx: CanvasRenderingContext2D,
@@ -286,14 +391,13 @@ export function paintToken(
 ): void {
   const art = artFor(unitId);
   ctx.setLineDash([]);
-  paintOps(ctx, RIM, teamColor);
-  if (art.aimed && faceAngle !== 0) {
+  paintOps(ctx, art.rim ?? RIM, teamColor);
+  paintOps(ctx, art.face, teamColor);
+  if (art.aimed) {
     ctx.save();
     ctx.rotate(faceAngle);
-    paintOps(ctx, art.face, teamColor);
+    paintOps(ctx, art.aimed, teamColor);
     ctx.restore();
-  } else {
-    paintOps(ctx, art.face, teamColor);
   }
 }
 
@@ -417,16 +521,20 @@ function appendOps(parent: Element, ops: TokenOp[], teamColor: string): void {
     if (op.alpha !== undefined) {
       path.setAttribute('opacity', String(op.alpha));
     }
-    if (op.rotate) {
-      path.setAttribute('transform', `rotate(${op.rotate})`);
+    const transform = [
+      op.rotate ? `rotate(${op.rotate})` : '',
+      op.scale ? `scale(${op.scale})` : '',
+    ].join(' ');
+    if (transform.trim()) {
+      path.setAttribute('transform', transform.trim());
     }
     parent.append(path);
   }
 }
 
 /**
- * The same token as an SVG icon, for the squad lists. Every face reads left to
- * right here, aimed ones included, whichever side the piece plays on.
+ * The same token as an SVG icon, for the squad lists. Every emblem reads left
+ * to right here, aimed ones included, whichever side the piece plays on.
  */
 export function createTokenSvg(unitId: string, team: TeamId): SVGSVGElement {
   const teamColor = TEAM_COLORS[team];
@@ -436,7 +544,10 @@ export function createTokenSvg(unitId: string, team: TeamId): SVGSVGElement {
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', 'unit-token');
-  appendOps(svg, RIM, teamColor);
+  appendOps(svg, art.rim ?? RIM, teamColor);
   appendOps(svg, art.face, teamColor);
+  if (art.aimed) {
+    appendOps(svg, art.aimed, teamColor);
+  }
   return svg;
 }

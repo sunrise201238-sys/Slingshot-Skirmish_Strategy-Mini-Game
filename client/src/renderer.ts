@@ -425,7 +425,7 @@ export class Renderer {
   }
 
   /**
-   * The table under the pieces (felt, chalk marks, water, walls and frame). It
+   * The table under the pieces (felt, its chessboard, water, walls and frame). It
    * looks the same from frame to frame, so it is drawn once into a canvas the
    * size of this one and copied in each frame: filling the felt's nap across
    * the whole board every frame was the slowest part of a frame on phones. It
@@ -467,10 +467,12 @@ export class Renderer {
     this.drawTableFrame(ctx);
   }
 
-  /** Felt with a fine nap, and chalk halfway marks. */
+  /**
+   * Felt with a fine nap, and a faint chessboard in it: twelve squares
+   * across, as many down as fit square-ish, the dark ones a shade darker.
+   */
   private drawArena(ctx: CanvasRenderingContext2D): void {
     const { width, height } = this.map;
-    const k = this.decorScale();
     ctx.fillStyle = TABLETOP.felt;
     ctx.fillRect(0, 0, width, height);
     const nap = this.getFeltPattern(ctx);
@@ -479,20 +481,20 @@ export class Renderer {
       ctx.fillRect(0, 0, width, height);
     }
 
+    const cols = 12;
+    const cellWidth = width / cols;
+    const rows = Math.max(1, Math.round(height / cellWidth));
+    const cellHeight = height / rows;
     ctx.save();
-    ctx.strokeStyle = TABLETOP.chalk;
-    ctx.lineWidth = 2 * k;
-    ctx.globalAlpha = 0.16;
-    ctx.setLineDash([10 * k, 12 * k]);
+    ctx.fillStyle = '#000';
+    ctx.globalAlpha = 0.1;
     ctx.beginPath();
-    ctx.moveTo(width / 2, 22 * k);
-    ctx.lineTo(width / 2, height - 22 * k);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 0.12;
-    ctx.beginPath();
-    ctx.arc(width / 2, height / 2, 54 * k, 0, Math.PI * 2);
-    ctx.stroke();
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = row % 2; col < cols; col += 2) {
+        ctx.rect(col * cellWidth, row * cellHeight, cellWidth, cellHeight);
+      }
+    }
+    ctx.fill();
     ctx.restore();
   }
 
@@ -662,6 +664,13 @@ export class Renderer {
     traceRoundRect(ctx, band, band, width - band * 2, height - band * 2, 8 * k);
     ctx.strokeStyle = TABLETOP.frameLine;
     ctx.lineWidth = 2 * k;
+    ctx.stroke();
+    // A thin light inlay round the frame, as on a chessboard.
+    ctx.beginPath();
+    traceRoundRect(ctx, band * 0.42, band * 0.42, width - band * 0.84, height - band * 0.84, 6 * k);
+    ctx.strokeStyle = TABLETOP.birch;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 0.9 * k;
     ctx.stroke();
     ctx.restore();
   }
