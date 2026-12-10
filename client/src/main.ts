@@ -2305,6 +2305,10 @@ function updateUi(state: GameState): void {
         : onlineStatus === 'matched'
         ? 'Start New Match'
         : 'Find Match';
+    // While both players are in a match that is still being played, Start New
+    // Match would walk out on the opponent: it waits for a winner or a draw
+    // (the match stays open after either), or for the opponent to leave.
+    restartButton.disabled = onlineStatus === 'matched' && state.winner === null;
     if (state.winner !== null) {
       phaseText =
         state.winner === 'draw'
@@ -2346,6 +2350,7 @@ function updateUi(state: GameState): void {
   } else {
     mapSelect.disabled = false;
     mapDiceButton.disabled = false;
+    restartButton.disabled = false;
     restartButton.textContent = 'Start New Game';
     if (state.winner !== null) {
       phaseText =
