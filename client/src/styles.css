@@ -240,6 +240,17 @@ header h1 {
   outline-offset: 2px;
 }
 
+/* VS Bot and Hotseat, locked while an online match is being played: dimmed
+   like the map selector beside them. */
+.mode-toggle button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.mode-toggle button:disabled:hover {
+  filter: none;
+}
+
 .map-picker {
   display: flex;
   flex-direction: column;
