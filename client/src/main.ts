@@ -32,6 +32,7 @@ const boardStage = document.getElementById('board-stage') as HTMLDivElement;
 const boardControls = document.querySelector('.board-controls') as HTMLDivElement | null;
 const body = document.body as HTMLBodyElement;
 const fullscreenButton = document.getElementById('fullscreen-toggle') as HTMLButtonElement;
+const fullscreenLabel = document.getElementById('fullscreen-label') as HTMLSpanElement;
 const fireModeToggle = document.getElementById('fire-mode-toggle') as HTMLButtonElement;
 const fireControls = document.getElementById('fire-controls') as HTMLDivElement;
 const joystickPanel = document.getElementById('joystick-panel') as HTMLDivElement;
@@ -588,7 +589,7 @@ const isBoardFullscreen = (): boolean => pseudoFullscreenActive;
 const updateFullscreenUi = () => {
   const active = isBoardFullscreen();
   fullscreenButton.setAttribute('aria-pressed', active ? 'true' : 'false');
-  fullscreenButton.textContent = active ? 'Exit' : 'Fullscreen';
+  fullscreenLabel.textContent = active ? 'Exit' : 'Fullscreen';
   fullscreenButton.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
 };
 

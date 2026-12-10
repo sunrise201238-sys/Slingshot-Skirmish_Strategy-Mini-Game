@@ -979,15 +979,30 @@ body.board-fullscreen-active .zoom-controls {
   display: none;
 }
 
-/* The Exit pill: birch like the rest, so its label reads in every state. */
+/* The Exit pill: birch like the rest, so its label reads in every state. It
+   has the word alone, without Fullscreen's icon and glow. */
 body.board-fullscreen-active #fullscreen-toggle {
   width: auto;
   padding: 0.35rem 0.75rem;
   border-radius: 999px;
+  font-weight: 600;
   box-shadow: var(--wood-raised), 0 6px 14px rgba(0, 0, 0, 0.4);
 }
 
+body.board-fullscreen-active .fullscreen-icon,
+body.board-fullscreen-active #fullscreen-toggle::after {
+  display: none;
+}
+
+/* Fullscreen: birch like the zoom buttons, with the corners of a frame
+   opening out, and ringed in a gold glow that slowly swells and fades, so
+   the way to the big board is easy to find. */
 #fullscreen-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   min-height: 2.5rem;
   border: 2px solid var(--wood-edge);
   border-radius: 999px;
@@ -995,12 +1010,54 @@ body.board-fullscreen-active #fullscreen-toggle {
   background: var(--wood-birch);
   color: var(--ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
   box-shadow: var(--wood-raised);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
   transition: filter 0.2s ease;
+}
+
+.fullscreen-icon {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The glow is a layer of its own whose opacity alone changes, which the
+   browser can animate without repainting anything. Held at its brightest
+   for players who ask for less motion. */
+#fullscreen-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 3px rgba(242, 201, 76, 0.85),
+    0 0 16px 5px rgba(242, 201, 76, 0.5);
+  pointer-events: none;
+  animation: fullscreen-glow 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes fullscreen-glow {
+  from {
+    opacity: 0.3;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fullscreen-toggle::after {
+    animation: none;
+  }
 }
 
 #fullscreen-toggle:hover {

@@ -62,7 +62,12 @@
               <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
               <button id="zoom-reset" type="button" aria-label="Reset zoom">Reset</button>
             </div>
-            <button id="fullscreen-toggle" type="button" aria-label="Enter fullscreen">Fullscreen</button>
+            <button id="fullscreen-toggle" type="button" aria-label="Enter fullscreen">
+              <svg class="fullscreen-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+              </svg>
+              <span id="fullscreen-label">Fullscreen</span>
+            </button>
           </div>
           <div id="board-stage">
             <div id="map-viewport">
